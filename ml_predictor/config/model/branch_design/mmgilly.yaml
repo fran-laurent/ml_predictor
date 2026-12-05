@@ -1,0 +1,261 @@
+# Encoder branch designs, referenced by indicator-definition folder.
+#
+# Per-branch key `normalization`: the in-network normalization inserted in that
+# branch's FFN encoder after each Linear and before the activation (and, when
+# `normalize_input: true`, as the parameter-free input layer too).
+# One of: none | layer_norm | batch_norm | center.
+#   layer_norm — per-sample normalization over the branch's features (default choice)
+#   batch_norm — per-feature batch statistics; fragile under RL non-stationarity
+#   center     — parameter-free mean subtraction over features (RelativeAmplitudeNorm),
+#                keeps relative amplitude across the branch's features
+# Omitting the key means NO normalization for that branch; the global
+# `nn_normalization` in encoder_config no longer applies to branch encoders
+# (it still governs the shared FFN / second-layer / head networks).
+
+default:
+  branch_default_size_factor: 1
+  branches: []
+
+designs:
+
+- name: main_long_design
+  indicator_definitions: [main_long]
+  branch_default_size_factor: 1
+  second_layer_branch_default_size_factor: 1
+  branches:
+  - name: cancel_create_exec_branch
+    prefixes: [cancel_t, create_t, cancel_rep, cancel_count, create_count, lf_exec_t, lf_exec_count, tape_flow, tape_binary]
+    asset_groups: [["traded"], ["SPY", "QQQ"]]  # to add more group add a list element
+    # compute_pairwise_diff: true
+    # branch_size_factor: 0.15
+    branch_size_factor: 0.4 #0.55
+    l2_factor: 1.0e-04
+    # normalization: layer_norm
+    # normalize_input: true  # prepend a parameter-free input-norm layer to this branch's encoder (default: false)
+  - name: avg_price_cc_exec_branch
+    prefixes: [avg_price_count, avg_price_t, support, resistance, mid_l1 , micro, vwap, tape_vwap, price_tape ]
+    asset_groups: [["traded"], ["SPY", "QQQ", "SMH", "XLY", "XLC", "XLE"]]
+    # compute_pairwise_diff: true
+    # branch_size_factor: 0.2
+    branch_size_factor: 0.32 # 0.45
+    # normalize_input: true
+    l2_factor: 5.0e-04  # price-level features (vwap/mid/micro/support/resistance) are highly collinear
+    # normalization: layer_norm
+  - name: regime_branch
+    prefixes:
+       - sin_1
+       - cos_1
+       - tape_all_flow_count
+       - flow_square_regime_count
+       - range
+       - symbol # legacy multi-asset: routes symbol_N one-hot into this branch (and into FiLM)
+    asset_groups: [["traded", "SPY", "QQQ"]] # "SMH", "XLY", "XLC"]]
+    # normalization: layer_norm
+  - name: risk_branch
+    prefixes: [level, range, spread, flow_square, tape_flow_lit, tape_flow_dark]
+    # asset_groups: [["traded", "SPY", "QQQ"]] # "SMH", "XLY", "XLC"]]
+    cross_asset: true
+    branch_size_factor: 0.47 # 0.65
+    normalization: layer_norm
+  - name: liq_to_flow_branch
+    prefixes: [agg_flow, blocker_flow, blocker_bid, blocker_ask, create_to_book, cancel_to_book, exec_pr]
+    asset_groups: [["traded"], ["SPY", "QQQ"]]
+    branch_size_factor: 0.4 #0.55
+    # normalization: layer_norm
+  - name: liq_branch
+    prefixes: [liq, pr_to_tob, pr_diff, pr_fix_depth_to_tob, spread, blocker_return]
+    branch_size_factor: 0.4 # 0.55
+    # normalization: layer_norm
+   # depth / price-to-top-of-book / spread features are highly collinear
+  # - name: time_branch
+  #   prefixes: []
+  - name: return_branch
+    prefixes: [returns]
+    cross_asset: true
+    branch_size_factor: 0.21 #0.3
+    compute_pairwise_diff: true
+    pairwise_diff_mode: all  # "all" (default) | "traded_vs_rest"
+    l2_factor: 5.0e-04  # cross-asset return pairwise-diffs are extremely collinear
+    # normalization: layer_norm
+  # second_layer_branches:
+  # - name: price_and_cc_g0
+  #   branches: [avg_price_cc_branch_g0, cancel_create_branch_g0]
+  #   branch_size_factor: 0.58 # sqrt(1/3)
+  # - name: price_and_cc_g1
+  #   branches: [avg_price_cc_branch_g1, cancel_create_branch_g1]
+  #   branch_size_factor: 0.58 # sqrt(1/3)
+
+- name: main_short_design
+  indicator_definitions: [main_short]
+  branch_default_size_factor: 0.5
+  branches:
+  - name: cancel_create_branch
+    prefixes: [cancel_t, create_t, cancel_rep, cancel_count, create_count]
+    normalization: layer_norm
+  - name: avg_price_branch
+    prefixes: [avg_price_count, avg_price_t, vwap, tape_vwap, price_tape, support, resistance, mid_l1 , micro]
+    asset_groups: [["traded", "SPY", "QQQ"]]
+    normalization: layer_norm
+  - name: agg_branch
+    prefixes: [agg_flow, blocker_flow]
+    normalization: layer_norm
+  - name: blocker_branch
+    prefixes: [blocker_bid, blocker_ask]
+    normalization: layer_norm
+  - name: exec_branch
+    prefixes: [lf_exec_t, lf_exec_count, tape_flow, tape_binary]
+    normalization: layer_norm
+  - name: regime_branch
+    prefixes:
+       - flow_square_1
+       - level
+       - tape_flow_lit_t_1
+       - tape_flow_dark_t_1
+       - range
+       - symbol # legacy multi-asset: routes symbol_N one-hot into this branch (and into FiLM)
+    cross_asset: true
+    normalization: layer_norm
+  - name: flow_branch
+    prefixes: [flow_square]
+    normalization: layer_norm
+  - name: liq_to_flow_branch
+    prefixes: [create_to_book, cancel_to_book, create_to_book, cancel_to_book, exec_pr]
+    normalization: layer_norm
+  - name: liq_branch
+    prefixes: [liq, pr_to_tob, pr_diff, pr_fix_depth_to_tob, spread ]
+    normalization: layer_norm
+  - name: time_branch
+    prefixes: [sin_1, cos_1]
+    normalization: layer_norm
+  - name: return_branch
+    prefixes: [blocker_return, returns]
+    cross_asset: true
+    branch_default_size_factor: 1  # no-op (per-branch key is branch_size_factor), kept as-is
+    normalization: layer_norm
+  - name: mid_price_branch
+    prefixes: [mid_l1]
+    cross_asset: true
+    normalization: layer_norm
+
+
+# ---------------------------------------------------------------------------
+# Alternative designs kept for reference (previously commented out in
+# main_long/list.yaml). To use one, give it an `indicator_definitions` list and
+# remove that folder from the design that currently references it.
+# ---------------------------------------------------------------------------
+
+# - name: regime_plus_static
+#   indicator_definitions: []
+#   branch_default_size_factor: 1
+#   second_layer_branch_default_size_factor: 1
+#   branches:
+#   - name: regime_branch
+#     prefixes:
+#        - sin_1
+#        - cos_1
+#        - tape_all_flow_count
+#        - flow_square_regime_count
+#        - range
+#        - symbol
+#     asset_groups: [["traded", "SPY", "QQQ"]] # "SMH", "XLY", "XLC"]]
+#     l2_factor: 1.0e-03
+#   - name: static_branch
+#     prefixes:
+#     - liq
+#     - pr_to_tob
+#     - pr_diff
+#     - pr_fix_depth_to_tob
+#     - spread
+#     - blocker_return
+#     - returns
+#     - agg_flow
+#     - blocker_flow
+#     - blocker_bid
+#     - blocker_ask
+#     - create_to_book
+#     - cancel_to_book
+#     - exec_pr
+#     - level
+#     - sin_1
+#     - cos_1
+#     - flow_square
+#     - tape_flow_lit
+#     - tape_flow_dark
+#     - avg_price_count
+#     - avg_price_t
+#     - support
+#     - resistance
+#     - range
+#     - mid_l1
+#     - micro
+#     - vwap
+#     - tape_vwap
+#     - price_tape
+#     - cancel_t
+#     - create_t
+#     - cancel_rep
+#     - cancel_count
+#     - create_count
+#     - lf_exec_t
+#     - lf_exec_count
+#     - tape_flow
+#     - tape_binary
+#     asset_groups: [["traded"], ["SPY", "QQQ", "SMH", "XLY", "XLC", "XLE", "UVXY"]]
+#     branch_size_factor: 0.55
+#     l2_factor: 5.0e-04
+
+# - name: fine_grained_small
+#   indicator_definitions: []
+#   branch_default_size_factor: 0.5
+#   branches:
+#   - name: cancel_create_branch
+#     prefixes: [cancel_t, create_t, cancel_rep, cancel_count, create_count]
+#   - name: avg_price_branch
+#     prefixes: [avg_price_count, avg_price_t, vwap, tape_vwap, price_tape, support, resistance, mid_l1, micro]
+#     asset_groups: [["traded", "SPY", "QQQ"]]
+#   - name: agg_branch
+#     prefixes: [agg_flow, blocker_flow]
+#   - name: blocker_branch
+#     prefixes: [blocker_bid, blocker_ask]
+#   - name: exec_branch
+#     prefixes: [lf_exec_t, lf_exec_count, tape_flow, tape_binary]
+#   - name: regime_branch
+#     prefixes: [flow_square_1, level, tape_flow_lit_t_1, tape_flow_dark_t_1, range]
+#     cross_asset: true
+#   - name: flow_branch
+#     prefixes: [flow_square]
+#   - name: liq_to_flow_branch
+#     prefixes: [create_to_book, cancel_to_book, exec_pr]
+#   - name: liq_branch
+#     prefixes: [liq, pr_to_tob, pr_diff, pr_fix_depth_to_tob, spread]
+#   - name: time_branch
+#     prefixes: [sin_1, cos_1]
+#   - name: return_branch
+#     prefixes: [blocker_return, returns]
+#     cross_asset: true
+#     branch_size_factor: 1
+#   - name: mid_price_branch
+#     prefixes: [mid_l1]
+#     cross_asset: true
+
+# - name: single_branch_wide
+#   indicator_definitions: []
+#   branch_default_size_factor: 0.7
+#   second_layer_branch_default_size_factor: 0.5
+#   branches:
+#   - name: regime_branch
+#     prefixes:
+#        - sin_1
+#        - cos_1
+#        - flow_square_1
+#        - level
+#        - tape_flow_lit_t_1
+#        - tape_flow_dark_t_1
+#        - range
+#        - symbol
+#     cross_asset: true
+#     branch_size_factor: 1
+#   - name: single_branch
+#     prefixes: [cancel_t, create_t, cancel_rep, cancel_count, create_count, lf_exec_t, lf_exec_count, tape_flow, tape_binary, avg_price_count, avg_price_t, support, resistance, mid_l1 , micro, vwap, tape_vwap, price_tape, returns, liq, pr_to_tob, pr_diff, pr_fix_depth_to_tob, spread, blocker_return, flow_square, agg_flow, blocker_flow, blocker_bid, blocker_ask, create_to_book, cancel_to_book, exec_pr]
+#     branch_size_factor: 0.5
+#     asset_groups: [["traded"], ["SPY", "QQQ", "SMH", "XLY", "XLC", "XLE", "UVXY"]]

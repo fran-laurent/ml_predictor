@@ -1,0 +1,27 @@
+defaults:
+  - data: default
+  - model: single_head_xlstm
+  - trainer: default
+  - _self_
+
+# Test configuration for discounted sum target calculator with multiple gamma values
+data:
+    data_split:
+        train: ['2025-04-03']
+        validation: ['2025-04-08']
+        test: ['2025-04-09']
+    symbols: ['GOOGL']
+    ms_step_size: 200
+    subsample_period: 5
+    sampler_cfg:
+        batch_size: 2
+        window_len: 10  # Increased for better discounted sum testing
+        batches_per_epoch: 2
+    # Override target calculator type to regression and test multiple gamma values
+    target_calculator_cfg:
+        type: 'regression'
+
+trainer:
+    epochs: 2  # Short test run
+    wandb:
+        use_wandb: false  # Disable wandb for testing 

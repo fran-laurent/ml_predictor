@@ -1,0 +1,5 @@
+enabled: false
+chunk_size: 0
+alpha_names_to_append: # alphas to be appended to the encoded alphas
+  - ask_normed
+  - bid_normed

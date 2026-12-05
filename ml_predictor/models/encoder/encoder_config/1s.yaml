@@ -1,0 +1,29 @@
+# Encoder settings for the 1s pipeline (pairs with algo_config/RAINBOW_1s).
+# Values carried over from RAINBOW_1s.yaml before the encoder/algo config split;
+# keys it did not set are pinned here to the code defaults that used to apply.
+defaults:
+    - hf
+    - _self_
+
+lr: 0.0005 # 0.001 for 1s
+film_lr: null # no separate FiLM lr — the FiLM generator shares the encoder lr
+lr_decay_final_step: 150000 # linear LR decay from 1.0 to lr_decay_min_factor over this many steps
+lr_decay_min_factor: 0.07 # floor of the LR decay multiplier
+l2_factor: 1.0e-05 # L2 regularization factor
+dropout: 0.05 # 0 for 1s
+max_grad_norm: 0.8 # maximum gradient norm used in clip_grad_norm_
+nn_normalization: none # one of: none, layer_norm, batch_norm, group_norm
+
+use_branches: true
+symbol_encoding: embedding # onehot | embedding — encode the traded symbol as a one-hot or a learned nn.Embedding
+symbol_embedding_dim: 8 # embedding width, used only when symbol_encoding=embedding
+feature_modulation: true # whether to apply FiLM-style feature modulation before the encoder
+feature_modulation_use_beta: true # FiLM applies both gamma (scale) and beta (shift)
+feature_modulation_freeze_until_positive: false # if true, freeze FiLM (gamma=1) and unfreeze on first positive objective_to_max
+feature_modulation_unfreeze_threshold: 0.4 # objective_to_max threshold above which FiLM is unfrozen
+film_weight_decay: 0
+
+base_hidden_sizes: [ 128] # [128, 128] for 1s sizes of the base network
+
+use_orthogonal_init: false # whether to use orthogonal weight initialization (instead of default Kaiming)
+encoder_activation: relu # options: relu, gelu, leaky_relu, tanh — activation function for hidden layers in the encoder (FFN)

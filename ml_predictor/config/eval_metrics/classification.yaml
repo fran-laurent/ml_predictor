@@ -1,0 +1,18 @@
+metric_to_optimize:
+    # specify the metric to optimize (key in avg_val_metrics)
+    name: hit_ratio_ln_return_discounted_sum_gamma_0.99999498284_classification
+    direction: maximize
+
+metrics_cfg:
+    compute_classification_hit_ratio:
+        column_regex: .*_classification
+        entropy_ths: 1 # 0 to 1, set to 1 to disable
+        num_classes: ${data.target_calculator_cfg.common.num_classes}
+
+    compute_classification_accuracy:
+        column_regex: .*_classification
+        entropy_ths: 1 # 0 to 1, set to 1 to disable
+
+    compute_classification_entropy:
+        column_regex: .*_classification
+    

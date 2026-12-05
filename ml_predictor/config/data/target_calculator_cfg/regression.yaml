@@ -1,0 +1,27 @@
+type: regression
+targets_to_run: ["return", "discounted_sum"]
+return:
+    prediction_horizon_seconds:
+    - 1
+    - 5
+
+spread_bps:
+    prediction_horizon_seconds:
+      - 1
+      - 5
+      - 10
+
+shifted_column:
+    shift_column_mapping:
+      # keys must be strings
+      "1": [liq_ask_0, liq_bid_0, liq_ask_1, liq_bid_1]
+      "5": [liq_ask_0, liq_bid_0, liq_ask_1, liq_bid_1, tape_flow_lit_0, tape_flow_dark_0]
+      "10": [liq_ask_0, liq_bid_0, liq_ask_1, liq_bid_1, tape_flow_lit_0, tape_flow_dark_0]
+
+# # Discounted sum target calculator
+# # Computes target_t = x_t + γ * x_{t+1} + γ^2 * x_{t+2} + ... (until end of sequence)
+discounted_sum:
+    gamma: [0.6]  # Test with gamma value
+    target_columns: ["return_1s", "return_5s"]  # Now these should be available from the return calculator
+    target_suffix: "discounted_sum"
+    normalize: true  # Enable normalization by default

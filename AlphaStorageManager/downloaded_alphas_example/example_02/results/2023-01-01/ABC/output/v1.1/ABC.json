@@ -1,0 +1,64 @@
+{
+  "ABC": {
+      "name": "Alpha_Aggregated",
+      "alpha_parameters": [
+          {
+              "type": "alpha",
+              "exchanges": [
+                  "Nasdaq"
+              ],
+              "parameters": {
+                  "alpha_type": "RI",
+                  "memory_ms": 1.0
+              },
+              "base_alpha_evaluation_type": "L1_Update",
+              "stats_parameters": {},
+              "name": "returns_0",
+              "scaler": 1.0,
+              "loc": 0.0
+          },
+          {
+              "type": "alpha",
+              "exchanges": [
+                  "Nasdaq"
+              ],
+              "parameters": {
+                  "alpha_type": "RI",
+                  "memory_ms": 10.0
+              },
+              "base_alpha_evaluation_type": "L1_Update",
+              "stats_parameters": {},
+              "name": "returns_1",
+              "scaler": 1.0,
+              "loc": 0.0
+          },
+          {
+              "type": "alpha",
+              "input_type": "price",
+              "base_alpha_evaluation_type": "L1_Update",
+              "normalization_type": "first_value",
+              "scaler": 100.0,
+              "loc": 1.0,
+              "exchanges": [
+                  "Nasdaq"
+              ],
+              "parameters": {
+                  "alpha_type": "PI",
+                  "price_type": "BID"
+              },
+              "name": "bid_normed",
+              "alpha_value_bound": 5.2261543274
+          },
+          {
+              "type": "signal",
+              "name": "Alpha_Final",
+              "alpha_names": [
+                  "returns_0",
+                  "bid_normed",
+                  "returns_1"
+              ],
+              "scaler": 1.0
+          }            
+      ]
+  }
+}

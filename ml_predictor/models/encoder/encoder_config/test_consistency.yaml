@@ -1,0 +1,18 @@
+# Encoder settings for the pipeline-consistency test
+# (pairs with algo_config/test_consistency).
+defaults:
+    - 1s
+    - _self_
+
+lr: 0.0001
+base_hidden_sizes: [8, 8]
+# dropout must be a list (per-layer) since 1b28f84d ("add layer norm")
+# changed _create_model to index self._dropout[i]. The inherited scalar
+# dropout: 0.05 from the 1s encoder no longer works.
+dropout: [0.05, 0.05]
+
+rnn:
+    rnn_type: null
+    hidden_size: 128
+    num_layers: 1
+    length: 300

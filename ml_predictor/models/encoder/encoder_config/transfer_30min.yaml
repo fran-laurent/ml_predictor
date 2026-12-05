@@ -1,0 +1,11 @@
+# Encoder settings for the 30min transfer run
+# (pairs with algo_config/RAINBOW_TRANSFER_30min).
+defaults:
+    - hf
+    - _self_
+
+lr: 0.0001 # TUNE
+lr_decay_final_step: 150000 # linear LR decay from 1.0 to lr_decay_min_factor over this many steps
+l2_factor: 5e-06 # TUNE
+
+base_hidden_sizes: [256, 256]

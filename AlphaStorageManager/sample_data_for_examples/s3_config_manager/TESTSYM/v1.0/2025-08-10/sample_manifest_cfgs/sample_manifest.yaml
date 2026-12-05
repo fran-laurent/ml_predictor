@@ -1,0 +1,72 @@
+algo_config:
+  batch_size: 64
+  dropout: 0.2
+  layers:
+  - 128
+  - 64
+  - 32
+  learning_rate: 0.001
+  optimizer: adam
+  param1: 42
+  param2: foo
+datasets:
+- features:
+  - name: price
+    shape:
+    - 1000
+    type: float
+  - name: volume
+    shape:
+    - 1000
+    type: int
+  - name: timestamps
+    shape:
+    - 1000
+    type: datetime
+  name: market_data
+  source: s3://deepr-cheetah/market_data/
+- features:
+  - name: alpha
+    shape:
+    - 500
+    type: float
+  - name: beta
+    shape:
+    - 500
+    type: float
+  - name: gamma
+    shape:
+    - 500
+    - 3
+    type: float
+  name: signals
+  source: s3://deepr-cheetah/signals/
+jobparameters:
+  GENERATE_RAW_INDICATORS:
+    enabled: true
+    indicator_list:
+    - name: sma
+      window: 20
+    - alpha: 0.2
+      name: ema
+      window: 10
+    - name: rsi
+      period: 14
+    output_format: parquet
+  TRAIN_GYM_RL:
+    env_cfgs:
+      reward_cfgs:
+        marked_pnl_reward_init_params:
+          trading_cost_cfgs:
+            commission: 0.0005
+            live_cost_ratio: {}
+    env_name: AlphaGym-v0
+    max_steps: 10000
+    num_workers: 4
+    other: 5
+    seed: 123
+metadata:
+  created_at: '2025-08-10T18:30:00Z'
+  created_by: example_user
+  description: Sample manifest for S3ConfigManager end-to-end test.
+version: v1.0

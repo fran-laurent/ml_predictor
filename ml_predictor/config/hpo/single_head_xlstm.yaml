@@ -1,0 +1,13 @@
+# @package _global_
+hydra:
+  sweeper:
+    params: # list parameters to sweep over
+      trainer.optimizer.lr: tag(log, interval(1e-5, 1e-2))
+      trainer.optimizer.weight_decay: tag(log, interval(1e-6, 1e-3))
+      model.dropout: interval(0.1, 0.5)
+      model.hidden_size: choice(64, 128, 256)
+      model.num_layers: choice(1, 2, 3)
+      data.sampler_cfg.batch_size: choice(2, 4, 8)
+      data.sampler_cfg.window_len: choice(32, 64, 128, 256)
+      model.num_heads: choice(1, 2, 4)
+      model.slstm_at: choice([1], [0])

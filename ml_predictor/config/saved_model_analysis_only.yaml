@@ -1,0 +1,14 @@
+defaults:
+  - train_config
+  - _self_
+
+data:
+  seq_lens_to_load:
+    train: 60000
+    validation: ${.train}
+    test: ${.train}
+
+saved_model_analysis:
+    output_dir: "saved_model_analysis_results"
+    trained_model_path: "epoch_364.pth"
+    

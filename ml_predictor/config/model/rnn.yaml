@@ -1,0 +1,9 @@
+defaults:
+    - prediction_model
+    - _self_
+
+hidden_size: 128
+num_layers: 4 # number of rnn layers
+dropout: 0
+target_calculator_cfg: ${data.target_calculator_cfg}
+sub_seq_len: 500 # sequence length to be processed at once

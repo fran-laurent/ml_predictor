@@ -1,0 +1,148 @@
+data:
+  data_split:
+    train:
+    - '2025-04-03'
+    - '2025-04-08'
+    validation:
+    - '2025-04-08'
+    test:
+    - '2025-04-09'
+  target_calculator_cfg:
+    regression:
+      targets_to_run:
+      - return
+      - discounted_sum
+      return:
+        prediction_horizon_seconds:
+        - 1
+        - 5
+      spread_bps:
+        prediction_horizon_seconds:
+        - 1
+        - 5
+        - 10
+      shifted_column:
+        shift_column_mapping:
+          '1':
+          - liq_ask_0
+          - liq_bid_0
+          - liq_ask_1
+          - liq_bid_1
+          '5':
+          - liq_ask_0
+          - liq_bid_0
+          - liq_ask_1
+          - liq_bid_1
+          - tape_flow_lit_0
+          - tape_flow_dark_0
+          '10':
+          - liq_ask_0
+          - liq_bid_0
+          - liq_ask_1
+          - liq_bid_1
+          - tape_flow_lit_0
+          - tape_flow_dark_0
+      discounted_sum:
+        gamma:
+        - 0.6
+        target_columns:
+        - return_1s
+        - return_5s
+        target_suffix: discounted_sum
+        normalize: true
+    classification:
+      targets_to_run:
+      - discounted_sum_move
+      common:
+        num_classes: 3
+      price_move:
+        classification_horizon_and_thresholds:
+          1:
+          - 1
+      discounted_sum_move:
+        return_target_cfg:
+          prediction_horizon_seconds:
+          - 0
+          - 1
+        discounted_sum_cfg:
+          gamma:
+          - 0.99498743710662
+          target_columns:
+          - ln_return
+          - return_1s
+          target_suffix: discounted_sum
+          normalize: true
+        classification_thresholds:
+        - - 0.005
+        - - 0.25
+    type: classification
+  sampler_cfg:
+    date_sampler_cfg:
+      name: time_distance
+      min_prob: 0.005
+    name: random_offset
+    shuffle: true
+    batch_size: 2
+    window_len: 5
+    batches_per_epoch: 2
+    p_scroll: 0.0
+    p_jump_same: 0.5
+    p_jump_new: 0.5
+  symbols:
+  - GOOGL
+  market_data_path: market_data
+  ms_step_size: 200
+  subsample_period: 5
+  preload_datasets: false
+  validation_batch_size: 1
+  seq_lens_to_load:
+    train: 0
+    validation: 60000
+    test: ${.validation}
+model:
+  loss_fn_cfg:
+    type: ${data.target_calculator_cfg.type}
+    learning_steps: 40000
+    classification: cross_entropy
+    regression: mse
+  hidden_size: 64
+  num_layers: 2
+  dropout: 0
+  head_cfg:
+    type: ${data.target_calculator_cfg.type}
+    classification:
+      num_classes: ${data.target_calculator_cfg.classification.common.num_classes}
+  name: single_head_rnn
+  rnn_type: lstm
+trainer:
+  optimizer:
+    lr: 5.0e-05
+    weight_decay: 0
+  wandb:
+    use_wandb: false
+    project: Supervised_Feature_Learning
+    entity: null
+    name: run_${now:%Y-%m-%d_%H-%M-%S}
+    offline: false
+  epochs: 5
+  metrics:
+    classification_hit_ratio:
+      entropy_ths: 1
+    return_target_hit_ratio:
+      threshold: 0.05
+      scaling_factor: 10
+post_analysis:
+  enabled: false
+  analyzers_to_run:
+  - plot_hit_ratio_vs_entropy_ths
+  plot_hit_ratio_vs_entropy_ths:
+    metrics_args: ${trainer.metrics}
+alpha_encoder:
+  enabled: false
+  chunck_size: 0
+  alpha_names_to_append:
+  - sin_1
+  - cos_1
+  - returns_0
+  - ask_normed
+  - bid_normed

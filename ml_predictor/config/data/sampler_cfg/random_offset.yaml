@@ -1,0 +1,11 @@
+defaults:
+  - date_sampler_cfg: time_distance
+  
+name: random_offset
+shuffle: true
+batch_size: 16
+window_len: 8000 # set to 0 to auto set the window length to the max sequence length 
+batches_per_epoch: 5
+p_scroll: 0.2 # probability of continuing the current date
+p_jump_same: 0.4 # probability of jumping to the same date
+p_jump_new: 0.4 # probability of jumping to a new date

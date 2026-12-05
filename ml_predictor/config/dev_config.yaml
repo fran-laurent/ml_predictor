@@ -1,0 +1,30 @@
+defaults:
+  - train_config
+  - override model: single_head_lstm
+  - _self_
+
+# change the following configs to googl
+data:
+    data_split:
+        train: ['2025-09-02']
+        validation: ['2025-09-03'] # Used in training, this is for testing
+        test: ['2025-09-04']
+    symbols: ['GOOGL']
+    columns: null
+    reduce_every_x_ms: 5
+    subsampler_cfg:
+        type: event_based # every_x_step, event_based
+
+        every_x_step:
+            ms_step_size: 200 # unit steps
+    tag: sl_googl_test
+
+trainer:
+    wandb:
+        use_wandb: false
+        tags: ["wandb_test"]
+
+    epochs: 5
+
+saved_model_analysis:
+    enabled: false

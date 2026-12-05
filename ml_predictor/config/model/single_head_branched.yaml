@@ -1,0 +1,26 @@
+defaults:
+  - rnn
+  - branch_design: mmgilly
+  - _self_
+
+name: rnn_model
+rnn_type: branched
+
+# The branch design routes alpha columns into sub-networks by name prefix.
+# `branch_design` above composes into cfg.model.branch_design; the encoder
+# selects one design from it by name.
+branch_design_name: main_long_design
+
+branch_type: ffn # ffn | gru | lstm — ffn has a one-timestep receptive field
+branch_size_factor: 1.0
+encoder_ffn_hidden_sizes: [130]
+encoder_activation: gelu
+nn_normalization: layer_norm
+
+feature_modulation: false
+symbol_encoding: onehot # SL has no symbol_* columns yet, so `embedding` no-ops
+symbol_embedding_dim: 0
+
+# Branch index buffers are derived from the design and saved in the checkpoint,
+# so editing the design turns a warm start into a shape error.
+warm_start: null

@@ -1,0 +1,26 @@
+defaults:
+  - train_config
+  - hpo: single_head_xlstm
+  - override model: ${hpo}
+  - override data/sampler_cfg: random_offset
+  - override hydra/sweeper: optuna
+  - override hydra/launcher: joblib # Specify which tool to use for parallelization
+  - _self_
+
+trainer:
+    wandb:
+        tags: ["xlstm", "21 classes", "hpo"]
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    _target_: hydra_plugins.hydra_optuna_sweeper.optuna_sweeper.OptunaSweeper
+    sampler:
+      _target_: optuna.samplers.TPESampler
+      seed: 123
+      consider_prior: true
+    direction: ${eval_metrics.metric_to_optimize.direction}
+    study_name: hpo
+    storage: null
+    n_trials: 20
+    n_jobs: 2

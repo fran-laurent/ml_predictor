@@ -1,0 +1,11 @@
+defaults:
+  - common
+  - _self_
+
+analyses_to_run:
+  - analyze_prediction
+  - plot_hit_ratio_vs_entropy_ths
+
+plot_hit_ratio_vs_entropy_ths:
+  column_regex: ${eval_metrics.metrics_cfg.compute_classification_hit_ratio.column_regex}
+  compute_classification_hit_ratio_cfg: ${eval_metrics.metrics_cfg.compute_classification_hit_ratio}

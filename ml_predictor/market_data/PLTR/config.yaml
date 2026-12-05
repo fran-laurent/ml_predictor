@@ -1,0 +1,70 @@
+columns: null
+data_split:
+  test:
+  - '2026-02-11'
+  - '2026-02-10'
+  train:
+  - '2026-02-09'
+  - '2026-02-05'
+  - '2026-02-03'
+  - '2026-02-02'
+  - '2026-01-29'
+  - '2025-11-21'
+  - '2025-12-19'
+  validation:
+  - '2026-02-06'
+  - '2026-02-04'
+market_data_path: market_data
+preload_datasets: false
+reduce_every_x_ms: 1
+sampler_cfg:
+  batch_size: 32
+  name: torch_loader
+  shuffle: true
+seq_lens_to_load:
+  test: 0
+  train: 0
+  validation: 0
+subsampler_cfg:
+  every_x_step:
+    ms_step_size: 200
+  type: event_based
+symbols:
+- PLTR
+tag: proc_Feb11_2026_alphas_sub_main_event_based_auto
+target_calculator_cfg:
+  common:
+    num_classes: 3
+  discounted_ln_return_move:
+    classification_thresholds:
+    - - 0.5
+      - 1.11
+      - 2.24
+    - - 0.5
+      - 1.11
+      - 2.24
+    - - 0.5
+      - 1.11
+      - 2.24
+    end_time: 09:55:00
+    gammas:
+    - 0.9330329915368074
+    - 0.9862327044933592
+    - 0.9965402628278678
+    normalize: false
+    target_suffix: discounted_sum
+  price_move:
+    classification_horizon_and_thresholds:
+      1:
+      - 1
+  return_target_move:
+    classification_thresholds:
+    - - 0.5
+    prediction_horizon_seconds:
+    - 300
+    prediction_horizon_steps:
+    - 0
+  targets_to_run:
+  - discounted_ln_return_move
+  type: classification
+validation_batch_size: 1

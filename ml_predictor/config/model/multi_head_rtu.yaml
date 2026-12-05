@@ -1,0 +1,9 @@
+defaults:
+  - rnn
+  - _self_
+
+name: multi_head_rnn
+rnn_type: rtu
+rtu_ff_mult: 2
+rtu_glu: True 
+rtu_hidden_size: 64

@@ -1,0 +1,7 @@
+defaults:
+  - rnn
+  - _self_
+
+name: rnn_model
+rnn_type: gru
+warm_start: null # pretrained model path to be loaded e.g., epoch_10.pth

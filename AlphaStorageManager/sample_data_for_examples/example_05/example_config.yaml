@@ -1,0 +1,39 @@
+# Example configuration for AlphaStorageManager examples
+# Used by 05_search_list_operations.py
+
+application:
+  name: "AlphaStorageManagerExample05"
+  version: "1.0"
+  environment: "development" # Options: development, staging, production
+
+# Logging settings (simplified to match Pydantic model and other examples)
+logging:
+  level: "INFO" # Global log level: DEBUG, INFO, WARNING, ERROR, CRITICAL
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+
+# S3 Adapter specific settings
+s3_adapter:
+  bucket_name: "deepr-cheetah"             # From example_01_config.yaml
+  region_name: "us-east-1"               # From example_01_config.yaml
+  aws_profile_name: "default"             # Optional: AWS profile to use, 'default' if not specified or running with IAM roles
+  endpoint_url: null                       # Optional: For S3-compatible storage like MinIO
+  s3_path_prefix: "IMNowaChennai_AlphaStorage/" # From example_01_config.yaml
+  # aws_access_key_id: null                # Fallback AWS Access Key ID. DISCOURAGED.
+  # aws_secret_access_key: null            # Fallback AWS Secret Access Key. DISCOURAGED.
+
+# Uploader specific settings
+uploader:
+  default_alpha_flavors_to_process: ["RAW_ROOT_PARENT"]
+  # default_compression: "zstd"
+  # max_retries: 3
+  # retry_delay_seconds: 5
+  # cleanup_local_files: false
+  # temp_file_suffix: ".uploading" # From previous version of config, not in Pydantic UploaderSettings
+  # config_filename_template: "{symbol}_config.json" # From previous, not in Pydantic UploaderSettings
+
+# Downloader specific settings
+downloader:
+  default_download_path: "./downloaded_alphas"
+  default_alpha_flavors: ["RAW_ROOT_PARENT"]
+  # temp_file_suffix: ".downloading" # Example if needed, not in Pydantic DownloaderSettings
+  # config_filename_template: "{symbol}_config.json" # Example if needed, not in Pydantic

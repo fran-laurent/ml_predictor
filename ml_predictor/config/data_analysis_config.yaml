@@ -1,0 +1,23 @@
+defaults:
+  - data: default
+  - override data/sampler_cfg: torch_loader
+  - _self_
+
+data:
+  sampler_cfg: # should be always torch_loader
+    shuffle: false # set to false for data analysis to ensure consistent order
+    batch_size: 1 # set to 1 for validation to avoid memory issues
+  
+  validation_batch_size: ${.sampler_cfg.batch_size} # use the same batch size as sampler_cfg for validation
+
+data_analyzer_cfg:
+  analyzers_to_run: # line_plot_alphas, plot_target_distribution
+    - line_plot_alphas
+    - plot_target_distribution
+  describe_targets:
+    percentiles:
+    - 0.1
+    - 0.25
+    - 0.5
+    - 0.75
+    - 0.9

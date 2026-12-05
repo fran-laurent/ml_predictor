@@ -1,0 +1,32 @@
+# AlphaStorageManager Configuration Example
+
+# S3 Adapter specific settings
+s3_adapter: # Renamed from s3_adapter_settings and moved to top level
+  bucket_name: "deepr-cheetah"
+  region_name: "us-east-1"
+  s3_path_prefix: "IMNowaChennai_AlphaStorage/"
+  # endpoint_url: Optional[...]
+  # aws_profile_name: Optional[...]
+  # aws_access_key_id: Optional[...]
+  # aws_secret_access_key: Optional[...]
+
+# AlphaUploader specific default settings
+uploader: # Renamed from uploader_settings and moved to top level
+  default_alpha_flavors_to_process: # Key name matches UploaderSettings model
+    - "RAW_ROOT_PARENT"
+  # default_compression: "zstd" # Added based on UploaderSettings defaults
+  # max_retries: 3              # Added based on UploaderSettings defaults
+  # retry_delay_seconds: 5      # Added based on UploaderSettings defaults
+  # cleanup_local_files: false  # Added based on UploaderSettings defaults
+
+# AlphaDownloader specific default settings
+downloader: # Renamed from downloader_settings and moved to top level
+  default_download_path: "./downloaded_alphas" # Added based on DownloaderSettings defaults
+  default_alpha_flavors: # Key name matches DownloaderSettings model
+    - "RAW_ROOT_PARENT"
+    - "ROOT_PARENT"
+
+# Logging settings
+logging: # Moved to top level
+  level: "INFO" # Renamed from logging_level
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s" # Added based on LoggingSettings defaults

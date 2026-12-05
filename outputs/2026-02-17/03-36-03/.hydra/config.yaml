@@ -1,0 +1,145 @@
+data:
+  data_split:
+    test:
+    - '2026-02-11'
+    - '2026-02-10'
+    train:
+    - '2026-02-09'
+    - '2026-02-05'
+    - '2026-02-03'
+    - '2026-02-02'
+    - '2026-01-29'
+    - '2025-11-21'
+    - '2025-12-19'
+    validation:
+    - '2026-02-06'
+    - '2026-02-04'
+  target_calculator_cfg:
+    type: classification
+    targets_to_run:
+    - discounted_ln_return_move
+    common:
+      num_classes: 3
+    price_move:
+      classification_horizon_and_thresholds:
+        1:
+        - 1
+    return_target_move:
+      prediction_horizon_steps:
+      - 0
+      prediction_horizon_seconds:
+      - 300
+      classification_thresholds:
+      - - 0.5
+    discounted_ln_return_move:
+      gammas:
+      - 0.9330329915368074
+      - 0.9862327044933592
+      - 0.9965402628278678
+      target_suffix: discounted_sum
+      normalize: false
+      end_time: 09:55:00
+      classification_thresholds:
+      - - 0.5
+        - 1.11
+        - 2.24
+      - - 0.5
+        - 1.11
+        - 2.24
+      - - 0.5
+        - 1.11
+        - 2.24
+  sampler_cfg:
+    name: torch_loader
+    shuffle: true
+    batch_size: 32
+  symbols:
+  - PLTR
+  market_data_path: market_data
+  columns: null
+  reduce_every_x_ms: 1
+  subsampler_cfg:
+    type: event_based
+    every_x_step:
+      ms_step_size: 200
+  tag: proc_Feb11_2026_alphas_sub_main_event_based_auto
+  preload_datasets: false
+  validation_batch_size: 1
+  seq_lens_to_load:
+    train: 0
+    validation: 0
+    test: ${.validation}
+model:
+  loss_fn_cfg:
+    type: ${data.target_calculator_cfg.type}
+    warm_up_steps: 100
+    classification:
+      fn_name: cross_entropy
+      entropy_threshold_scheduler:
+        type: null
+        min_points: 20
+        common:
+          start_epoch: 0
+          end_epoch: ${trainer.epochs}
+          initial_threshold: 1
+          final_threshold: 0.85
+    regression:
+      fn_name: mse
+  hidden_size: 128
+  num_layers: 4
+  dropout: 0
+  target_calculator_cfg: ${data.target_calculator_cfg}
+  sub_seq_len: 500
+  name: single_head_rnn
+  rnn_type: lstm
+  warm_start: null
+trainer:
+  optimizer:
+    lr: 0.0001
+    weight_decay: 0.001
+  wandb:
+    project: Supervised_Feature_Learning
+    entity: null
+    run_name_prefix: ${now:%Y-%m-%d}
+    offline: false
+    use_wandb: true
+    tags:
+    - lstm
+    notes: null
+  epochs: 500
+  metrics:
+    classification_hit_ratio:
+      entropy_ths: 1
+    return_target_hit_ratio:
+      threshold: 0.05
+      scaling_factor: 10
+  save_model_for_inference: false
+saved_model_analysis:
+  enabled: true
+  data_cfg: ${data}
+  analyses_to_run:
+  - analyze_prediction
+  - plot_hit_ratio_vs_entropy_ths
+  plot_hit_ratio_vs_entropy_ths:
+    column_regex: ${eval_metrics.metrics_cfg.compute_classification_hit_ratio.column_regex}
+    compute_classification_hit_ratio_cfg: ${eval_metrics.metrics_cfg.compute_classification_hit_ratio}
+alpha_encoder:
+  enabled: false
+  chunk_size: 0
+  alpha_names_to_append:
+  - ask_normed
+  - bid_normed
+eval_metrics:
+  metric_to_optimize:
+    name: hit_ratio_ln_return_discounted_sum_gamma_0.99999498284_classification
+    direction: maximize
+  metrics_cfg:
+    compute_classification_hit_ratio:
+      column_regex: .*_classification
+      entropy_ths: 1
+      num_classes: ${data.target_calculator_cfg.common.num_classes}
+    compute_classification_accuracy:
+      column_regex: .*_classification
+      entropy_ths: 1
+    compute_classification_entropy:
+      column_regex: .*_classification

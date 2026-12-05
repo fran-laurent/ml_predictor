@@ -1,0 +1,4 @@
+compute_return_target_hit_ratio:
+    column_regex: return_(\d+)s$
+    threshold: 0.05
+    scaling_factor: 10

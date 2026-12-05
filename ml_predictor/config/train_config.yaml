@@ -1,0 +1,14 @@
+defaults:
+  - data: default
+  - model: single_head_lstm
+  - trainer: default
+  - saved_model_analysis: ${data/target_calculator_cfg}
+  - alpha_encoder: default
+  - eval_metrics: ${data/target_calculator_cfg}
+  - _self_
+
+trainer:
+    wandb:
+        use_wandb: true
+        tags: ["lstm"]
+        notes: null

@@ -1,0 +1,24 @@
+# Encoder settings for the recurrent variant (pairs with algo_config/RAINBOW_rnn).
+# Values carried over from RAINBOW_rnn.yaml before the encoder/algo config split.
+defaults:
+    - hf
+    - _self_
+
+lr: 0.001
+lr_decay_final_step: 150000 # linear LR decay from 1.0 to lr_decay_min_factor over this many steps
+
+use_branches: false
+branch_size_factor: 0.5
+branch_type: gru # options: ffn, gru, lstm — encoder type for each branch sub-network
+symbol_encoding: onehot # onehot | embedding — encode the traded symbol as a one-hot or a learned nn.Embedding
+symbol_embedding_dim: 8 # embedding width, used only when symbol_encoding=embedding
+feature_modulation: false # whether to apply FiLM-style feature modulation before the encoder
+feature_modulation_freeze_until_positive: false # if true, freeze FiLM (gamma=1) and unfreeze on first positive objective_to_max
+feature_modulation_unfreeze_threshold: 0.4 # objective_to_max threshold above which FiLM is unfrozen
+
+base_hidden_sizes: [] # no shared FFN — the shared RNN is the last encoder stage
+
+rnn:
+    rnn_type: gru
+    hidden_size: [16]
+    length: 300 # Buffer observation lenght

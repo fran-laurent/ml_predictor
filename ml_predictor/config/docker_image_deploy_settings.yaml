@@ -1,0 +1,15 @@
+job_params:
+  BUILD_BASE_IMAGE: true
+  BUILD_APP_IMAGE: true
+  REMOVE_IMAGE_BEFORE_BUILD: true
+  BASE_DOCKER_IMAGE_NAME: "sl_baseos:latest"
+  APP_DOCKER_IMAGE_NAME: "ghcr.io/deepranalytics/supervised_learning:latest"
+  LOG_FILE: "./docker/logs/build_docker.log"
+  LOG_LEVEL: "INFO"
+  BASE_DOCKERFILE_PATH: "./docker/baseos/Dockerfile"
+  APP_DOCKERFILE_PATH: "./docker/Dockerfile"
+  PUSH_IMAGE: true   # Set true to push the image after build
+  RUN_IMAGE: false   # Set true to run the image after build
+  # If true, run with image CMD; if false, open interactive bash
+  RUN_USE_IMAGE_CMD: false
+  

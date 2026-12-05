@@ -1,0 +1,18 @@
+defaults:
+  - optimizer: adamw
+
+wandb:
+    project: Supervised_Feature_Learning
+    entity: null
+    run_name_prefix: ${now:%Y-%m-%d}
+    offline: false
+
+epochs: 500 # number of epochs
+metrics:
+    classification_hit_ratio:
+        entropy_ths: 1 # 0 to 1, set to 1 to disable
+    return_target_hit_ratio:
+        threshold: 0.05
+        scaling_factor: 10
+
+save_model_for_inference: false

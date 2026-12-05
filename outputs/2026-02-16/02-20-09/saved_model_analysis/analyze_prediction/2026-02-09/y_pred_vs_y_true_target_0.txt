@@ -1,0 +1,21 @@
+Classes: 3
+y_pred_class_counts: [15729, 0, 0]
+y_true_class_counts: [13309, 35, 2385]
+
+Confusion matrix:
+[[0 0 0]
+ [0 0 0]
+ [0 0 0]]
+
+Per class scores:
+              precision    recall  f1-score   support
+
+           0       0.85      1.00      0.92     13309
+           1        nan      0.00      0.00        35
+           2        nan      0.00      0.00      2385
+
+   micro avg       0.85      0.85      0.85     15729
+   macro avg       0.85      0.33      0.31     15729
+weighted avg       0.85      0.85      0.78     15729
+
+

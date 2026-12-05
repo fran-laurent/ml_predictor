@@ -1,0 +1,12 @@
+defaults:
+  - train_config
+  - override model: single_head_xlstm
+  - _self_
+
+data:
+    sampler_cfg:
+      window_len: 0
+
+model:
+  warm_start: epoch_404.pth # model for encoding
+    

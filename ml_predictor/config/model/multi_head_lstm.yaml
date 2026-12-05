@@ -1,0 +1,6 @@
+defaults:
+  - rnn
+  - _self_
+
+name: multi_head_rnn
+rnn_type: lstm

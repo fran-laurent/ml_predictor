@@ -1,0 +1,22 @@
+defaults:
+  - data_split: default
+  - target_calculator_cfg: classification
+  - sampler_cfg: torch_loader
+
+symbols: ['GOOGL']
+market_data_path: market_data
+columns: null
+# columns: ["ask_normed", "bid_normed", "cancel_create_buy_lf_0", "cancel_create_rep_buy_lf_0", "cancel_create_rep_sell_lf_0", "cancel_create_sell_lf_0", "dprice_e_ask_0", "dprice_e_bid_0", "lf_e_ask_0", "lf_e_bid_0", "liq_ask_0", "liq_bid_0", "liq_tob_ask_0", "liq_tob_bid_0", "message_skew_down_lf_0", "message_skew_up_lf_0", "message_std_down_lf_0", "message_std_up_lf_0", 'micro_ask', 'micro_ask_QQQ', 'micro_ask_SOXX', 'micro_ask_UVXY', 'micro_bid', 'micro_bid_QQQ', 'micro_bid_SOXX', 'micro_bid_UVXY', 'resistance_10m', 'resistance_day', 'support_10m', 'support_day', 'tape_binary_flow_dark_0', 'tape_binary_flow_lit_0', 'tape_flow_dark_0', 'tape_flow_lit_0', 'tape_vwap_dark_0', 'tape_vwap_lit_0', 'vwap_ask_0', 'vwap_ask_to_tob_0', 'vwap_bid_0', 'vwap_bid_to_tob_0', "vwap_diff_0"]
+reduce_every_x_ms: 5 # the period to reduce the data during data generation
+subsampler_cfg:
+    type: event_based # every_x_step, event_based
+
+    every_x_step:
+        ms_step_size: 200 # unit steps
+tag: proc_Sep_14_2026_alphas_short_event_based_auto # data tag to download
+preload_datasets: false
+validation_batch_size: 1 # in days, the "batch size" for validation, 0 means use all validation dates
+seq_lens_to_load: # load the first seq_len rows of data
+  train: 0 # 0 to load all data
+  validation: 0
+  test: ${.validation}

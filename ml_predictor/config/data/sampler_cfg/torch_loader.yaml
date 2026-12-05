@@ -1,0 +1,3 @@
+name: torch_loader
+shuffle: true
+batch_size: 32

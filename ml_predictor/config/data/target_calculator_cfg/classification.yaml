@@ -1,0 +1,27 @@
+type: classification
+targets_to_run: ["discounted_ln_return_move"]
+common:
+    num_classes: 3
+
+price_move:
+    classification_horizon_and_thresholds:
+      # keys are horizons in seconds
+      # values are the thresholds in bps
+      1: [1]
+
+return_target_move:
+    # set it to 0 to disable rolling sum
+    prediction_horizon_steps: # for event-based subsampling
+    - 0
+    
+    prediction_horizon_seconds: # for time-based subsampling
+    - 300
+
+    classification_thresholds: [[0.5]]
+
+discounted_ln_return_move: 
+    gammas: [0.99999498284]  # Test with gamma value
+    target_suffix: "discounted_sum"
+    normalize: false  # disable normalization by default
+    end_time: "09:55:00"
+    classification_thresholds: [0.5] # thresholds in bps

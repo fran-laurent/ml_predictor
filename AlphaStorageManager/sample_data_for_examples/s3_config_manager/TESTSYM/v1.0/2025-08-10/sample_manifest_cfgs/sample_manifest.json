@@ -1,0 +1,116 @@
+{
+    "algo_config": {
+        "param1": 42,
+        "param2": "foo",
+        "learning_rate": 0.001,
+        "batch_size": 64,
+        "optimizer": "adam",
+        "layers": [
+            128,
+            64,
+            32
+        ],
+        "dropout": 0.2
+    },
+    "jobparameters": {
+        "GENERATE_RAW_INDICATORS": {
+            "enabled": true,
+            "indicator_list": [
+                {
+                    "name": "sma",
+                    "window": 20
+                },
+                {
+                    "name": "ema",
+                    "window": 10,
+                    "alpha": 0.2
+                },
+                {
+                    "name": "rsi",
+                    "period": 14
+                }
+            ],
+            "output_format": "parquet"
+        },
+        "TRAIN_GYM_RL": {
+            "env_cfgs": {
+                "reward_cfgs": {
+                    "marked_pnl_reward_init_params": {
+                        "trading_cost_cfgs": {
+                            "live_cost_ratio": {},
+                            "commission": 0.0005
+                        }
+                    }
+                }
+            },
+            "seed": 123,
+            "num_workers": 4,
+            "other": 5,
+            "env_name": "AlphaGym-v0",
+            "max_steps": 10000
+        }
+    },
+    "metadata": {
+        "created_by": "example_user",
+        "created_at": "2025-08-10T18:30:00Z",
+        "description": "Sample manifest for S3ConfigManager end-to-end test."
+    },
+    "datasets": [
+        {
+            "name": "market_data",
+            "features": [
+                {
+                    "name": "price",
+                    "type": "float",
+                    "shape": [
+                        1000
+                    ]
+                },
+                {
+                    "name": "volume",
+                    "type": "int",
+                    "shape": [
+                        1000
+                    ]
+                },
+                {
+                    "name": "timestamps",
+                    "type": "datetime",
+                    "shape": [
+                        1000
+                    ]
+                }
+            ],
+            "source": "s3://deepr-cheetah/market_data/"
+        },
+        {
+            "name": "signals",
+            "features": [
+                {
+                    "name": "alpha",
+                    "type": "float",
+                    "shape": [
+                        500
+                    ]
+                },
+                {
+                    "name": "beta",
+                    "type": "float",
+                    "shape": [
+                        500
+                    ]
+                },
+                {
+                    "name": "gamma",
+                    "type": "float",
+                    "shape": [
+                        500,
+                        3
+                    ]
+                }
+            ],
+            "source": "s3://deepr-cheetah/signals/"
+        }
+    ],
+    "version": "v1.0"
+}

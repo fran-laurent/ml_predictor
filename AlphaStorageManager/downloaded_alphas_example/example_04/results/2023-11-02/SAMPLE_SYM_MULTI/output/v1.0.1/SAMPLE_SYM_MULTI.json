@@ -1,0 +1,15 @@
+{
+    "SAMPLE_SYM_MULTI":
+    {
+        "alpha_name": "ExampleAlphaFamily",
+        "description": "An example alpha configuration for symbol SAMPLE_SYM_MULTI.",
+        "parameters": {
+          "param1": "value1",
+          "lookback_window": 20
+        },
+        "data_source_details": {
+          "provider": "internal_sim",
+          "frequency": "1min"
+        }
+    }
+}

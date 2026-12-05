@@ -1,0 +1,24 @@
+# Custom configuration for Example 06
+# This file demonstrates loading settings from a non-default path.
+
+s3_adapter:
+  bucket_name: "example-06-custom-bucket"
+  region_name: "us-west-1"                 # A different region for example
+  s3_path_prefix: "custom/path/for/example06/"
+  endpoint_url: null
+  aws_profile_name: "custom_profile_example_06" # A distinct profile name
+
+downloader:
+  default_download_path: "./downloaded_alphas_example_06"
+  default_alpha_flavors:
+    - "RAW_ROOT_PARENT"
+
+uploader:
+  default_alpha_flavors_to_process:
+    - "RAW_ROOT_PARENT"
+  max_retries: 2 # Custom retry count
+  retry_delay_seconds: 3 # Custom delay
+
+logging:
+  level: "DEBUG"                             # Different logging level
+  format: "%(asctime)s - EXAMPLE06 - %(levelname)s - %(module)s - %(message)s" # Custom format

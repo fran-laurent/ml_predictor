@@ -1,0 +1,15 @@
+loss_fn_cfg:
+    type: ${data.target_calculator_cfg.type} # 'classification' or 'regression'
+    warm_up_steps: 100 # set it to zero to disable it
+    classification: 
+        fn_name: cross_entropy
+        entropy_threshold_scheduler: 
+            type: null # options: null, linear, set to null to disable entropy threshold scheduler
+            min_points: 20
+            common:
+                start_epoch: 0
+                end_epoch: ${trainer.epochs}
+                initial_threshold: 1
+                final_threshold: 0.85
+    regression: 
+        fn_name: mse

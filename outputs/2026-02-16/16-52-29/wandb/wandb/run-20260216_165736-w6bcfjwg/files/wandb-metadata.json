@@ -1,0 +1,28 @@
+{
+  "os":  "Linux-5.14.0-570.19.1.el9_6.x86_64-x86_64-with-glibc2.34",
+  "python":  "CPython 3.11.11",
+  "startedAt":  "2026-02-16T16:57:36.785114Z",
+  "program":  "/home/francois.laurent@ds1.deepranalytics.com/code/SupervisedLearning/train.py",
+  "codePath":  "train.py",
+  "codePathLocal":  "train.py",
+  "git":  {
+    "remote":  "https://github.com/deepranalytics/SupervisedLearning.git",
+    "commit":  "518107241f18456f766dc910a49582ad9aa03d32"
+  },
+  "email":  "francois.laurent@deepranalytics.com",
+  "root":  "/home/francois.laurent@ds1.deepranalytics.com/code/SupervisedLearning/outputs/2026-02-16/16-52-29/wandb",
+  "host":  "ip-10-200-13-4.ds1.deepranalytics.com",
+  "executable":  "/home/francois.laurent@ds1.deepranalytics.com/code/SupervisedLearning/.venv/bin/python",
+  "cpu_count":  4,
+  "cpu_count_logical":  8,
+  "disk":  {
+    "/":  {
+      "total":  "2146130964480",
+      "used":  "1662287441920"
+    }
+  },
+  "memory":  {
+    "total":  "267571818496"
+  },
+  "writerId":  "2qc0a543ib22mbj5a0aaopgqfsziyv75"
+}
