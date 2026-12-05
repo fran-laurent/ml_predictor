@@ -1,2 +1,2 @@
-name: time_distance
+name: time_distance # not used in the torch loader, only for RandomOffsetSampler
 min_prob: 0.005

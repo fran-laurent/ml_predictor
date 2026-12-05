@@ -72,14 +72,14 @@ uploader:
   cleanup_local_files: false               # Optional. Whether to delete local processed (e.g., feather) files after a successful upload. Defaults to false.
 
   # --- Zstd compression tuning (Phase 3.4) ---
-  # If omitted, MMGillyDataManager keeps current behavior: level=3, threads=0 (single-thread).
+  # If omitted, AlphaDataManager keeps current behavior: level=3, threads=0 (single-thread).
   # For speed: set level=1 and threads=-1 to use all cores (higher CPU usage).
   compression_level: 3                     # Optional. 1–19. Lower=faster, less compression; higher=slower, more compression.
   compression_threads: 0                   # Optional. 0=single-thread, -1=all cores, N>0 explicit threads.
 
   # --- Stage B (Upload pipelining) ---
   # Enable streaming compression pipelined into S3 multipart upload for archives.
-  # When true, MMGillyDataManager overlaps compression and network upload using
+  # When true, AlphaDataManager overlaps compression and network upload using
   # low-level multipart APIs (create/upload_part/complete/abort). Part size and
   # concurrency derive from s3_adapter.multipart_chunksize_mb and
   # s3_adapter.transfer_max_concurrency when present; defaults are 8 MiB and 4.
@@ -87,7 +87,7 @@ uploader:
 
   # --- Bundling (Phase 2) ---
   # Control bundling of small files into a single archive per folder via YAML or per-call overrides.
-  # These knobs are now supported in YAML and will be respected by MMGillyDataManager unless overridden by method arguments.
+  # These knobs are now supported in YAML and will be respected by AlphaDataManager unless overridden by method arguments.
   #
   # Bundle many small files into a single archive per folder (default: True at the method level)
   archive_small_files: true
@@ -270,9 +270,9 @@ Settings for the `AlphaDownloader`.
 *   `retry_delay_seconds` (integer, optional): The number of seconds to wait before attempting a retry after a failed upload operation. Must be a positive integer. Defaults to `5`.
 *   `cleanup_local_files` (boolean, optional): If `true`, the uploader will attempt to delete the local temporary/processed files (e.g., the generated feather files) after they have been successfully uploaded. If `false`, local files are preserved. Defaults to `false`.
 
-*   `compression_level` (integer, optional): Zstandard compression level for `MMGillyDataManager` uploads. Valid range `1–19`. If omitted, defaults to `3` (current behavior). For maximum speed, use `1`.
+*   `compression_level` (integer, optional): Zstandard compression level for `AlphaDataManager` uploads. Valid range `1–19`. If omitted, defaults to `3` (current behavior). For maximum speed, use `1`.
 *   `compression_threads` (integer, optional): Zstandard compression threads per operation. `0` = single-thread (default), `-1` = use all CPU cores, `N > 0` = use exactly N threads. Note: multithreading helps most on large payloads (e.g., bundled archives).
-*   `streaming_multipart_enabled` (boolean, optional): Enable Stage B upload pipelining for archive uploads. When `true`, MMGillyDataManager stream-compresses the tar and uploads it via S3 multipart concurrently using a producer–consumer pipeline. Part size comes from `s3_adapter.multipart_chunksize_mb` (min 5 MiB; default 8 MiB). Concurrency comes from `s3_adapter.transfer_max_concurrency` (default 4). Memory is bounded by roughly `part_size × queue_depth`. Note: the method argument `upload_files(streaming_multipart_enabled=...)` takes precedence over this config knob when provided.
+*   `streaming_multipart_enabled` (boolean, optional): Enable Stage B upload pipelining for archive uploads. When `true`, AlphaDataManager stream-compresses the tar and uploads it via S3 multipart concurrently using a producer–consumer pipeline. Part size comes from `s3_adapter.multipart_chunksize_mb` (min 5 MiB; default 8 MiB). Concurrency comes from `s3_adapter.transfer_max_concurrency` (default 4). Memory is bounded by roughly `part_size × queue_depth`. Note: the method argument `upload_files(streaming_multipart_enabled=...)` takes precedence over this config knob when provided.
 
 ### `logging`
 

@@ -1,0 +1,547 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc}
+\usepackage[hidelinks]{hyperref}
+\usepackage{caption}
+\captionsetup{font=small}
+
+\definecolor{mblue}{HTML}{2b6cb0}
+\definecolor{sorange}{HTML}{c46a1b}
+\definecolor{mfill}{HTML}{d6e6fb}
+\definecolor{sfill}{HTML}{fde2c8}
+\definecolor{gfill}{HTML}{eeeeee}
+\newcommand{\p}[1]{\texttt{#1}}
+
+\tikzset{
+  box/.style={draw, rounded corners=2pt, minimum height=6mm, inner sep=3pt, font=\footnotesize, align=center},
+  mbox/.style={box, fill=mfill, draw=mblue},
+  sbox/.style={box, fill=sfill, draw=sorange},
+  gbox/.style={box, fill=gfill},
+  arr/.style={-{Stealth[length=2mm]}, thick},
+  op/.style={circle, draw, inner sep=1pt, font=\footnotesize},
+}
+
+\title{The xLSTM parameters of the branched predictor\\[2pt]
+\large What each setting in \p{shared\_xlstm\_cfg} does, and how to choose it}
+\date{December 2026}
+\author{}
+
+\begin{document}
+\maketitle
+
+\noindent This note explains every parameter of the xLSTM layer used as the shared
+recurrent network of the branched model, selected with
+\p{shared\_rnn\_type: xlstm}. All numbers were checked against the code: the wrapper
+\p{xlstm\_rnn.py} in \p{models/encoder}, the model \p{xlstm\_model.py} in
+\p{models/rnn}, and the pinned \p{xlstm} library. Parameter counts were measured by building the model, with the
+concatenated branch output of the order-book CNN run (177 features) as input and a width
+of 128.
+
+\tableofcontents
+
+%======================================================================
+\section{Where the xLSTM sits and the full configuration}
+
+The branched encoder concatenates the outputs of its branches into one vector per event.
+When the shared recurrent type is \p{xlstm}, this vector goes through an xLSTM stack instead of LSTM
+layers, then through the shared fully connected layers and the head
+(Figure~\ref{fig:where}).
+
+\begin{figure}[h]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[node distance=3mm]
+  \node[gbox] (br) {branches\\(FC, CNN)};
+  \node[gbox, right=of br] (cat) {concatenate\\177 features};
+  \node[gbox, right=of cat] (proj) {linear\\$177 \to D$};
+  \node[mbox, right=of proj, minimum width=22mm, minimum height=10mm] (x) {xLSTM stack\\\p{num\_blocks} blocks};
+  \node[gbox, right=of x] (fc) {shared FC\\layers};
+  \node[gbox, right=of fc] (head) {head};
+  \draw[arr] (br) -- (cat); \draw[arr] (cat) -- (proj); \draw[arr] (proj) -- (x);
+  \draw[arr] (x) -- (fc); \draw[arr] (fc) -- (head);
+  \draw[arr, sorange, dashed] (x.north) to[out=60,in=120, looseness=4] node[above, font=\footnotesize]{state carried between sub-sequences} (x.north east);
+\end{tikzpicture}}
+\caption{The shared xLSTM in the branched model. The input is projected to the width $D$
+only when its size differs from $D$.}
+\label{fig:where}
+\end{figure}
+
+\begin{table}[h]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lllp{5.6cm}}
+\toprule
+Parameter & Current & Library default & What it controls \\
+\midrule
+\p{shared\_rnn\_hidden\_size} & \p{[128]} & -- & width $D$ of the residual stream (one entry only) \\
+\p{num\_blocks} & 2 & 7 & depth: number of residual blocks \\
+\p{slstm\_at} & \p{[1]} & \p{[1]} & which blocks are sLSTM; the others are mLSTM \\
+\p{num\_heads} & 4 & 4 & independent memories per block \\
+\p{chunk\_size} & 64 & 64 & length of the chunks of the parallel mLSTM computation \\
+\p{slstm\_backend} & \p{cuda} & \p{cuda} & fused GPU kernel or pure PyTorch loop for the sLSTM \\
+\p{conv1d\_kernel\_size} & 4 & 4 & causal convolution over the last $k$ events \\
+\p{qkv\_proj\_blocksize} & 4 & 4 & block size of the block-diagonal $q, k, v$ projections \\
+\p{proj\_factor} & 1.3 & 1.3 & expansion of the feed-forward network of the sLSTM block \\
+\p{act\_fn} & \p{gelu} & \p{gelu} & activation of that feed-forward network \\
+\p{bias\_init} & \p{powerlaw\_...} & same & initial forget-gate biases of the sLSTM \\
+\p{max\_subseq\_len} & 10000 & 10000 & longest sequence processed in one call \\
+\midrule
+\p{sub\_seq\_len} (model) & 1000 & -- & events per training chunk; must be a multiple of \p{chunk\_size} \\
+\bottomrule
+\end{tabular}
+\caption{Parameters of \p{shared\_xlstm\_cfg} and the two related model settings. The last
+three xLSTM rows are not in the YAML file and take the default of the wrapper.}
+\label{tab:all}
+\end{table}
+
+\paragraph{Sizes derived from the width.} With $D = 128$ and 4 heads, the code builds the
+following sizes. They explain most of the parameter counts below.
+\begin{center}\small
+\begin{tabular}{lrl}
+\toprule
+Size & Value & Rule \\
+\midrule
+Residual stream $D$ & 128 & \p{shared\_rnn\_hidden\_size} \\
+mLSTM inner width & 256 & $2D$ (fixed up-projection factor 2, not configurable) \\
+mLSTM head size $d$ & 64 & inner width / \p{num\_heads} \\
+mLSTM memory per head & $64 \times 64$ & $d \times d$ matrix \\
+sLSTM head size & 32 & $D$ / \p{num\_heads} \\
+sLSTM feed-forward width & 192 & $1.3 \times 128 = 166.4$, rounded \emph{up} to a multiple of 64 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%======================================================================
+\section{The two cells in one page}
+
+\paragraph{mLSTM (matrix memory).} For each head, the query, key and value are
+projections of the input; the input and forget gates are scalars per head computed from
+$[q_t; k_t; v_t]$:
+\begin{align*}
+  C_t &= f_t\, C_{t-1} + i_t\, v_t k_t^{\top}, \qquad n_t = f_t\, n_{t-1} + i_t\, k_t, \qquad
+  h_t = o_t \odot \frac{C_t q_t}{\max(|n_t^{\top} q_t|, 1)},
+\end{align*}
+with $i_t = \exp(\tilde{\imath}_t)$ and $f_t = \sigma(\tilde{f}_t)$, stabilized in log
+space. The memory is a $d \times d$ matrix: each event writes a value under a key, and a
+query reads the values whose keys match. There is no connection from $h_{t-1}$ to the
+gates, so the recurrence is linear and can be computed in parallel (Section~\ref{sec:chunk}).
+
+\paragraph{sLSTM (scalar memory).} A vector memory like the LSTM, with the same
+exponential input gate, but the gates also read $h_{t-1}$ through recurrent weights:
+\begin{align*}
+  (\tilde z_t, \tilde\imath_t, \tilde f_t, \tilde o_t) &= W x_t + R\, h_{t-1} + b, \qquad
+  c_t = f_t \odot c_{t-1} + i_t \odot \tanh(\tilde z_t), \qquad
+  h_t = o_t \odot c_t / n_t .
+\end{align*}
+The recurrence lets it track a state (a regime that holds until revised), but it must run
+event by event.
+
+%======================================================================
+\section{\texorpdfstring{\p{num\_blocks} and \p{slstm\_at}: depth and cell types}{num\_blocks and slstm\_at}}
+
+The stack is a sequence of residual blocks, each like a transformer block: the input is
+normalized, transformed, and added back to the stream. \p{num\_blocks} sets the depth;
+\p{slstm\_at} lists the 0-based indices of the sLSTM blocks; every other block is mLSTM.
+A final layer normalization follows the last block (Figure~\ref{fig:stack}).
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[node distance=4mm]
+  \node[gbox] (in) {input $(B, T, D)$};
+  \node[mbox, right=of in] (b0) {block 0\\mLSTM};
+  \node[sbox, right=of b0] (b1) {block 1\\sLSTM};
+  \node[gbox, right=of b1] (ln) {LayerNorm};
+  \node[gbox, right=of ln] (out) {output $(B, T, D)$};
+  \draw[arr] (in) -- (b0); \draw[arr] (b0) -- (b1); \draw[arr] (b1) -- (ln); \draw[arr] (ln) -- (out);
+  \node[above=1mm of b0, font=\footnotesize, mblue] {parallel};
+  \node[above=1mm of b1, font=\footnotesize, sorange] {sequential};
+  \node[below=9mm of b1, font=\footnotesize, align=center] (cap) {current: \p{num\_blocks: 2}, \p{slstm\_at: [1]}};
+  % paper config
+  \begin{scope}[yshift=-24mm, node distance=2mm]
+    \node[font=\footnotesize] (lab) {paper (xLSTM[7:1]):};
+    \node[mbox, right=of lab, minimum width=8mm] (p0) {0};
+    \node[sbox, right=of p0, minimum width=8mm] (p1) {1};
+    \node[mbox, right=of p1, minimum width=8mm] (p2) {2};
+    \node[mbox, right=of p2, minimum width=8mm] (p3) {3};
+    \node[mbox, right=of p3, minimum width=8mm] (p4) {4};
+    \node[mbox, right=of p4, minimum width=8mm] (p5) {5};
+    \node[mbox, right=of p5, minimum width=8mm] (p6) {6};
+    \node[right=3mm of p6, font=\footnotesize] {\p{num\_blocks: 7}, \p{slstm\_at: [1]}};
+  \end{scope}
+\end{tikzpicture}
+\caption{The stack. Blue: mLSTM blocks, computed in parallel over time. Orange: sLSTM
+blocks, computed step by step.}
+\label{fig:stack}
+\end{figure}
+
+\paragraph{Effect.} Each block adds about 110 thousand parameters at $D = 128$ (an mLSTM
+block 109{,}448, an sLSTM block 108{,}032). More blocks build more abstract features and
+more separate memories, at the cost of compute and of overfitting risk: our training set
+has about 54{,}000 labelled events. Each sLSTM block adds a sequential loop over the
+events, which dominates the run time on long sub-sequences.
+
+\paragraph{How to choose.} Start with 2 blocks (current) and try 4 before 7. Compare
+\p{slstm\_at: [1]} with a stack without sLSTM to see whether the sequential block is
+worth its cost; put sLSTM blocks early in the stack, where the paper places them, so the
+mLSTM blocks above can use the tracked state.
+
+\paragraph{Warning: \p{slstm\_at: []} does not work.} The YAML comment says that
+\p{[]} gives an mLSTM-only stack, but \p{xLSTMModel} replaces an empty list by
+\p{[1]} (\p{self.slstm\_at = slstm\_at or [1]}). With 2 blocks, \p{[]} silently gives the
+same model as \p{[1]}; with 1 block, the build fails. Fix: test \p{slstm\_at is None}
+instead of the truth value of the list.
+
+%======================================================================
+\section{\texorpdfstring{\p{num\_heads}: independent memories}{num\_heads}}
+
+The inner width is split into \p{num\_heads} heads. Each head has its own memory and
+its own scalar gates (mLSTM), or its own block of recurrent weights (sLSTM). Heads never
+exchange information inside the cell; they are mixed afterwards by the down-projection
+(mLSTM) or the feed-forward network (sLSTM).
+
+\begin{figure}[h]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[x=1mm,y=1mm]
+  % mLSTM inner 256 split in 4 heads
+  \foreach \h in {0,1,2,3} {
+    \draw[fill=mfill, draw=mblue] (\h*22, 0) rectangle ++(20, 20);
+    \node[font=\footnotesize] at (\h*22+10, 10) {$64\times64$};
+    \node[font=\footnotesize] at (\h*22+10, -3) {head \h};
+    \node[font=\scriptsize] at (\h*22+10, 23) {$i, f$ scalars};
+  }
+  \node[font=\footnotesize, anchor=east] at (-2, 10) {mLSTM, 4 heads};
+  \foreach \h in {0,...,7} {
+    \draw[fill=mfill, draw=mblue] (95+\h*7.5, 5) rectangle ++(6.5, 6.5);
+  }
+  \node[font=\footnotesize] at (124, 18) {8 heads: $32\times32$ each};
+  \node[font=\footnotesize] at (124, 0) {2 times less memory in total};
+\end{tikzpicture}}
+\caption{Heads of an mLSTM block at $D = 128$ (inner width 256). With 4 heads each memory
+is $64 \times 64$ (16{,}384 entries per block); with 8 heads it is $32 \times 32$ (8{,}192
+entries per block).}
+\label{fig:heads}
+\end{figure}
+
+\paragraph{Effect.} More heads give more independent memories, each with its own forget
+rate, so the block can keep several time scales at once (Section~\ref{sec:bias}). But the
+total mLSTM memory is $H \cdot (2D/H)^2 = 4D^2/H$: doubling the heads halves the memory.
+Parameters change little (Figure~\ref{fig:params}): 270k for 2 heads, 240k for 4, 230k
+for 8, because the sLSTM recurrent weights are block-diagonal per head.
+
+\paragraph{How to choose.} The width must be divisible by \p{num\_heads}, and so must
+twice the width. 4 is a good default; 8 makes sense only with a larger width ($D \ge
+256$), so the head size stays at least 32.
+
+%======================================================================
+\section{\texorpdfstring{\p{chunk\_size}: the parallel mLSTM computation}{chunk\_size}}
+\label{sec:chunk}
+
+Because the mLSTM gates do not read $h_{t-1}$, the decay weights
+$D_{t,s} = \big(\prod_{j=s+1}^{t} f_j\big) i_s$ of every pair of events can be computed
+first. The kernel splits the sequence into chunks of \p{chunk\_size} events. Inside a
+chunk it computes the outputs at once with a masked $L \times L$ matrix, like attention;
+between chunks it passes only the state $(C, n, m)$ (Figure~\ref{fig:chunks}).
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.42\linewidth]{figures/chunks.pdf}
+\caption{Decay weights for 24 events and chunks of 8. The orange squares are computed
+in parallel inside each chunk; the influence of earlier chunks (lower-left part) goes
+through the carried matrix memory.}
+\label{fig:chunks}
+\end{figure}
+
+\paragraph{Effect.} \p{chunk\_size} changes neither the model nor its number of
+parameters: the outputs are the same up to rounding. It changes only speed and GPU memory
+(Figure~\ref{fig:chunkcost}). Large chunks mean fewer sequential steps but $L \times L$
+matrices that grow quadratically; small chunks mean small matrices but more steps.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/chunk_cost.pdf}
+\caption{Left: work per head for a sub-sequence of 1{,}024 events with head size 64. The
+work inside chunks grows with $L$; the state update does not depend on it. Right: number
+of sequential steps.}
+\label{fig:chunkcost}
+\end{figure}
+
+\paragraph{The padding constraint.} The kernel pads every sequence with zeros up to a
+multiple of \p{chunk\_size}. The outputs are causal, so they are trimmed back unchanged,
+but the \emph{state} returned is the state after the padded steps (Figure~\ref{fig:pad}).
+Carrying that state into the next sub-sequence would feed the model events that never
+happened. The wrapper therefore flags such a state, and continuing a sequence from it
+raises an error.
+
+\begin{figure}[h]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[x=0.11mm, y=1mm]
+  \draw[fill=mfill, draw=mblue] (0,0) rectangle (1000,6);
+  \node[font=\footnotesize] at (500,3) {1{,}000 real events};
+  \draw[fill=red!15, draw=red] (1000,0) rectangle (1024,6);
+  \foreach \x in {0,64,...,1024} \draw[gray] (\x,0) -- (\x,-1.5);
+  \node[font=\footnotesize, anchor=west] at (1040,3) {+24 zeros: the state now includes them};
+  \node[font=\footnotesize, anchor=west] at (0,-5) {chunk boundaries every 64 events; $1000 = 15 \times 64 + 40$};
+  \draw[fill=mfill, draw=mblue] (0,-16) rectangle (1024,-10);
+  \node[font=\footnotesize] at (512,-13) {1{,}024 real events $= 16 \times 64$: no padding};
+  \node[font=\footnotesize, anchor=west] at (1040,-13) {state is correct};
+\end{tikzpicture}}
+\caption{Why \p{sub\_seq\_len} must be a multiple of \p{chunk\_size}.}
+\label{fig:pad}
+\end{figure}
+
+\paragraph{How to choose.} Pick \p{sub\_seq\_len} first, then a power of two that divides
+it: 64 or 128 for 1{,}024. The current file has \p{sub\_seq\_len: 1000} with
+\p{chunk\_size: 64}; switching \p{shared\_rnn\_type} to \p{xlstm} with these values stops
+the run with an error. Set \p{sub\_seq\_len: 1024} at the same time.
+
+%======================================================================
+\section{\texorpdfstring{\p{conv1d\_kernel\_size}: short local context}{conv1d\_kernel\_size}}
+
+Before the cell, a causal convolution looks at the last $k$ events of each channel
+(Figure~\ref{fig:conv}). It is depthwise: each channel has its own $k$ weights and channels
+are not mixed. In the mLSTM block, the queries and keys are computed from its output (the
+values are not); in the sLSTM block it feeds the input and forget gates.
+
+\begin{figure}[h]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[x=8mm, y=9mm]
+  \foreach \i in {0,...,9} {
+    \node[draw, minimum size=6mm, font=\scriptsize, fill=\ifnum\i>5 sfill\else white\fi] (e\i) at (\i,0) {$x_{\i}$};
+  }
+  \node[draw, minimum size=6mm, font=\scriptsize, fill=mfill] (k) at (9,1.5) {$k_9, q_9$};
+  \foreach \i in {6,7,8,9} \draw[arr, sorange] (e\i.north) -- (k.south);
+  \node[font=\footnotesize, anchor=west] at (9.6,1.5) {kernel size 4};
+  \node[font=\footnotesize, anchor=east] at (-0.6,0) {events};
+\end{tikzpicture}}
+\caption{Causal convolution with kernel size 4: the key and query at event 9 see events 6
+to 9, never the future.}
+\label{fig:conv}
+\end{figure}
+
+\paragraph{Effect.} With $k > 1$, a key describes a short pattern of events (for instance
+a cancel followed by an execution) instead of a single event, so the memory can store and
+retrieve patterns. The parameter cost is tiny: $k + 1$ weights per channel (1{,}280 for the
+mLSTM block, 640 for the sLSTM block at $k = 4$). $k = 0$ removes the convolution.
+
+\paragraph{How to choose.} 4 is the default of the paper. On event data, larger kernels
+(8) cover bursts of messages that arrive within microseconds; the cost is negligible.
+The convolution state (the last $k-1$ inputs) is carried between sub-sequences with the
+rest of the state.
+
+%======================================================================
+\section{\texorpdfstring{\p{qkv\_proj\_blocksize}: how much the q, k, v projections mix}{qkv\_proj\_blocksize}}
+
+The projections that make $q$, $k$ and $v$ from the 256 inner channels are block-diagonal:
+the channels are cut into groups of \p{qkv\_proj\_blocksize}, and each group is projected
+by its own small square matrix (Figure~\ref{fig:blockdiag}). With blocks of 4, each output
+channel is a mix of 4 input channels only.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/blockdiag.pdf}
+\caption{Block-diagonal projection for three block sizes, top-left corner of the matrix.
+Weights outside the blocks are zero and are not stored. The weight counts are for the whole
+$256 \times 256$ matrix.}
+\label{fig:blockdiag}
+\end{figure}
+
+\paragraph{Effect.} The number of weights per projection is $2D \times$ blocksize: 1{,}024
+for blocks of 4, 8{,}192 for 32. Larger blocks give richer keys and queries, so a better
+match between what is written and what is read, at a moderate cost (240k parameters for
+4, 262k for 32). The up-projection before them already mixes all channels, so small
+blocks lose less than it seems.
+
+\paragraph{How to choose.} It must divide $2D$. Try 4 (default) and 16; above 32 the
+projection is almost dense and the model grows with little gain expected.
+
+%======================================================================
+\section{\texorpdfstring{\p{proj\_factor} and \p{act\_fn}: the sLSTM feed-forward network}{proj\_factor and act\_fn}}
+
+The sLSTM block runs its cell at width $D$, then applies a gated feed-forward network
+(Figure~\ref{fig:sblock}):
+\[
+  \mathrm{FFN}(x) = W_{\text{down}} \big(\mathrm{act}(W_g x) \odot W_u x\big), \qquad
+  W_g, W_u \in \mathbb{R}^{P \times D}, \quad W_{\text{down}} \in \mathbb{R}^{D \times P},
+\]
+with $P = \lceil \text{\p{proj\_factor}} \cdot D / 64 \rceil \cdot 64$. At $D = 128$ and
+1.3, $P = 192$, not 166 as \p{document/xlstm\_design.md} says: the library rounds up to a
+multiple of 64.
+
+\paragraph{Effect.} The network mixes the heads of the sLSTM and adds capacity. It costs
+$3 D P$ parameters (73{,}728 at $P = 192$). \p{proj\_factor} 1.0 gives $P = 128$ (216k
+in total), 2.0 gives $P = 256$ (265k). These parameters only affect the sLSTM blocks: the
+mLSTM up-projection is fixed at 2 by the library and is not configurable here.
+\p{act\_fn} is the activation of the gate: \p{gelu} (default), \p{swish}, \p{relu},
+\p{relu\^{}2}. GeLU and swish behave almost the same.
+
+\paragraph{How to choose.} Keep 1.3 and \p{gelu}; this is a low-sensitivity setting.
+Because of the rounding, values from 1.01 to 1.5 all give $P = 192$ at $D = 128$.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[node distance=3.5mm]
+  % sLSTM block
+  \node[gbox] (sin) {$x$};
+  \node[gbox, right=of sin] (sln) {LayerNorm};
+  \node[gbox, right=of sln] (sconv) {causal conv\\$k$, SiLU};
+  \node[sbox, right=of sconv, minimum height=10mm] (scell) {sLSTM cell\\\p{num\_heads}};
+  \node[gbox, right=of scell] (sgn) {GroupNorm\\per head};
+  \node[op, right=of sgn] (sp1) {$+$};
+  \node[gbox, right=of sp1] (sln2) {LayerNorm};
+  \node[sbox, right=of sln2] (ffn) {gated FFN\\$D \to 2P \to D$\\\p{proj\_factor}, \p{act\_fn}};
+  \node[op, right=of ffn] (sp2) {$+$};
+  \draw[arr] (sin) -- (sln); \draw[arr] (sln) -- (sconv);
+  \draw[arr] (sconv) -- node[above, font=\scriptsize]{$i, f$} (scell);
+  \draw[arr] (sln.south) |- ++(0,-6mm) -| node[pos=0.25, below, font=\scriptsize]{$z, o$} (scell.south);
+  \draw[arr] (scell) -- (sgn); \draw[arr] (sgn) -- (sp1); \draw[arr] (sp1) -- (sln2);
+  \draw[arr] (sln2) -- (ffn); \draw[arr] (ffn) -- (sp2);
+  \draw[arr] (sin.north) |- ++(0,9mm) -| (sp1.north);
+  \draw[arr] (sp1.south) |- ++(0,-9mm) -| (sp2.south);
+  \node[font=\footnotesize, anchor=west] at ($(sin.north)+(0,11mm)$) {sLSTM block (projection up after the cell)};
+  % mLSTM block
+  \begin{scope}[yshift=-36mm]
+  \node[gbox] (min) {$x$};
+  \node[gbox, right=of min] (mln) {LayerNorm};
+  \node[mbox, right=of mln] (up) {up-proj\\$D \to 2 \cdot 2D$};
+  \node[gbox, right=of up, yshift=5mm] (mconv) {causal conv\\$k$, SiLU};
+  \node[mbox, right=of mconv] (qkv) {$q, k$ / $v$\\block-diag.\\\p{qkv\_proj\_blocksize}};
+  \node[mbox, right=of qkv, minimum height=10mm] (mcell) {mLSTM cell\\\p{num\_heads}\\\p{chunk\_size}};
+  \node[op, right=of mcell] (mul) {$\times$};
+  \node[mbox, right=of mul] (down) {down-proj\\$2D \to D$};
+  \node[op, right=of down] (mp) {$+$};
+  \node[gbox, below=6mm of mconv] (gate) {SiLU (output gate)};
+  \draw[arr] (min) -- (mln); \draw[arr] (mln) -- (up); \draw[arr] (up) -- (mconv);
+  \draw[arr] (mconv) -- (qkv); \draw[arr] (qkv) -- (mcell); \draw[arr] (mcell) -- (mul);
+  \draw[arr] (up) |- (gate); \draw[arr] (gate) -| (mul);
+  \draw[arr] (mul) -- (down); \draw[arr] (down) -- (mp);
+  \draw[arr] (min.north) |- ++(0,12mm) -| (mp.north);
+  \node[font=\footnotesize, anchor=west] at ($(min.north)+(0,14mm)$) {mLSTM block (projection up before the cell)};
+  \end{scope}
+\end{tikzpicture}
+\caption{The two block types. The mLSTM block also has a learnable skip from the
+convolution output to the cell output, and a per-head norm after the cell (not drawn).}
+\label{fig:sblock}
+\end{figure}
+
+%======================================================================
+\section{\texorpdfstring{\p{bias\_init}: initial memory time scales}{bias\_init}}
+\label{sec:bias}
+
+The forget gate decides how long a memory lasts: with a constant gate $f$, an event keeps
+weight $f^n$ after $n$ events, so the time scale is about $1/(1-f)$ events. Its bias at
+initialization therefore sets the initial time scales (Figure~\ref{fig:bias}).
+
+\begin{itemize}
+\item \textbf{sLSTM}, \p{bias\_init: powerlaw\_blockdependent} (configurable): inside each
+head, the 32 units get biases from $+5$ down to $-7$ along a power law
+$b_j = 5 - 12\,(j/31)^{0.3 + 1.3 r}$, where $r$ is the position of the block in the stack
+($r = 0$ for the first block, 1 for the last). At initialization, units range from a memory
+of one event ($\sigma(-7) \approx 0.001$) to about 150 events ($\sigma(5) \approx 0.993$).
+Late blocks get more short-memory units. The alternatives are \p{small\_init} (biases 3
+to 6, all units with long memory) and \p{standard}.
+\item \textbf{mLSTM} (not configurable): the input weights of the forget gate start at zero
+and the biases of the 4 heads are spread from 3 to 6, so the heads start with time
+scales of 21, 56, 149 and 404 events.
+\end{itemize}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/bias_init.pdf}
+\caption{Left: sLSTM forget-gate biases inside a head for three block positions. In the
+current stack the sLSTM is the last of 2 blocks ($r = 1$, solid). Right: the resulting
+initial time scales, with the fixed mLSTM head time scales.}
+\label{fig:bias}
+\end{figure}
+
+\paragraph{Effect and choice.} This is only a starting point: training moves the
+biases. But it matters for long memory, because the gradient through a gate close to 1 is
+small, and a unit that starts with a short memory rarely learns a long one. For order flow
+correlated over thousands of events, \p{small\_init} or a larger mLSTM bias would start the
+model with longer memories. Keep the default unless the runs show that the model does not
+use the distant past.
+
+%======================================================================
+\section{\texorpdfstring{\p{slstm\_backend} and \p{max\_subseq\_len}}{slstm\_backend and max\_subseq\_len}}
+
+\paragraph{\p{slstm\_backend}.} \p{cuda} compiles a fused kernel for the sLSTM loop the
+first time the model is built (it takes a minute and needs the CUDA toolkit); it is much
+faster. \p{vanilla} is a plain PyTorch loop over the events, slow but portable and easy to
+debug. The result is the same. Note that \p{vanilla} alone does not make the model run on a
+CPU: the mLSTM kernel of the pinned fork needs Triton on a GPU.
+
+\paragraph{\p{max\_subseq\_len}.} The longest sequence passed to the stack in one call;
+longer inputs are cut into pieces and the state is carried between them. It only matters
+at evaluation, when a whole day may be passed at once; training uses \p{sub\_seq\_len},
+which is much shorter. It is rounded up to a multiple of \p{chunk\_size}.
+
+%======================================================================
+\section{Parameters and summary}
+
+Figure~\ref{fig:params} shows the parameter count when one setting is changed at a time.
+The width and the number of blocks dominate; the other settings change the count by at
+most 12\%, and \p{chunk\_size} does not change it at all. For comparison, a 2-layer LSTM of
+128 units on the same input has 289{,}280 parameters, more than the current 2-block xLSTM
+(240{,}392).
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\linewidth]{figures/params_sweep.pdf}
+\caption{Parameters of the shared xLSTM, measured on the built model (input 177, width
+128, 2 blocks with the sLSTM at index 1).}
+\label{fig:params}
+\end{figure}
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{lrr}
+\toprule
+Part & Parameters & Share \\
+\midrule
+Input projection $177 \to 128$ & 22{,}784 & 9\% \\
+mLSTM block: up-projection $128 \to 512$ & 65{,}536 & 27\% \\
+mLSTM block: down-projection $256 \to 128$ & 32{,}768 & 14\% \\
+mLSTM block: $q, k, v$, gates, convolution, norms, skip & 11{,}144 & 5\% \\
+sLSTM block: gate weights $W$ and recurrent weights $R$ & 32{,}768 & 14\% \\
+sLSTM block: feed-forward $128 \to 384 \to 128$ & 73{,}728 & 31\% \\
+sLSTM block: convolution, biases, norms & 1{,}536 & 1\% \\
+Final norm & 128 & 0\% \\
+\midrule
+Total & 240{,}392 & 100\% \\
+\bottomrule
+\end{tabular}
+\caption{Where the parameters are, for the current settings.}
+\end{table}
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{lp{4.2cm}p{6.2cm}}
+\toprule
+Parameter & Changes & Recommendation \\
+\midrule
+width & capacity, memory size ($\propto D^2$) & 128; 256 only with more data \\
+\p{num\_blocks} & depth, compute, overfitting & 2, then 4 \\
+\p{slstm\_at} & sequential state tracking & \p{[1]}; fix the \p{[]} bug before testing without sLSTM \\
+\p{num\_heads} & number and size of memories & 4 \\
+\p{chunk\_size} & speed and GPU memory only & 64 or 128, dividing \p{sub\_seq\_len} \\
+\p{conv1d\_kernel\_size} & local pattern in keys & 4; try 8 \\
+\p{qkv\_proj\_blocksize} & richness of $q, k, v$ & 4; try 16 \\
+\p{proj\_factor}, \p{act\_fn} & sLSTM feed-forward size & 1.3, \p{gelu} \\
+\p{bias\_init} & initial time scales & default; \p{small\_init} for longer memory \\
+\p{slstm\_backend} & speed only & \p{cuda} for training, \p{vanilla} to debug \\
+\p{sub\_seq\_len} & gradient horizon & 1{,}024 (multiple of \p{chunk\_size}) \\
+\bottomrule
+\end{tabular}
+\caption{Summary.}
+\end{table}
+
+\end{document}

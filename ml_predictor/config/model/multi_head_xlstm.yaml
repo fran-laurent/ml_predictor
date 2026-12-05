@@ -3,7 +3,7 @@ defaults:
   - _self_
 
 name: multi_head_rnn
-rnn_type: xlstm
+model_type: xlstm
 num_heads: 4
 num_blocks: 7
 slstm_at: [1]

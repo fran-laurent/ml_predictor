@@ -1,7 +1,10 @@
+
+# Target is recomputed if the config change
+
 type: classification
 targets_to_run: ["discounted_ln_return_move"]
 common:
-    num_classes: 3
+    num_classes: 3 # this will autoi create the classes
 
 price_move:
     classification_horizon_and_thresholds:
@@ -20,8 +23,8 @@ return_target_move:
     classification_thresholds: [[0.5]]
 
 discounted_ln_return_move: 
-    gammas: [0.99999498284]  # Test with gamma value
+    gammas: [0.98623, 0.99309249543, 0.99769217652]  # gamma = 0.5 ^ (1/ hal-life) 
     target_suffix: "discounted_sum"
     normalize: false  # disable normalization by default
     end_time: "09:55:00"
-    classification_thresholds: [0.5] # thresholds in bps
+    classification_thresholds: [[1], [1.22], [1.73] ] # LIST[LIST[]] for each gamma a list, thresholds in bps

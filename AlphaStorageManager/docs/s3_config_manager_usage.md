@@ -7,7 +7,7 @@ This guide explains how to use the `S3ConfigManager` class in `alpha_storage_man
 ## Overview
 
 `S3ConfigManager` provides a high-level interface for:
-- Initializing S3 and MMGillyDataManager adapters from a minimal config file
+- Initializing S3 and AlphaDataManager adapters from a minimal config file
 - Checking S3 for data/file availability
 - Uploading and downloading YAML/JSON config files to/from S3 (bundle-aware)
 - Comparing YAML/JSON config files recursively (missing/extra keys, value mismatches)
@@ -176,7 +176,7 @@ manager.create_and_upload_cfg_file(
     date="20230101",
     local_path="/tmp/configs",
     extra_subfolders=None,
-    # Bundle-related knobs (forwarded to MMGillyDataManager.upload_files when provided)
+    # Bundle-related knobs (forwarded to AlphaDataManager.upload_files when provided)
     archive_small_files=True,            # enable bundled upload of the config file (tar.zst)
     bundle_name="cfg_bundle",           # results in cfg_bundle.tar.zst
     metadata_name="metadata.json",      # embedded and uploaded as sidecar next to the archive
@@ -208,7 +208,7 @@ print("Download success?", success)
 print("Downloaded config:", downloaded_cfg)
 ```
 
-Bundle-aware options (forwarded to `MMGillyDataManager.download_files` when provided):
+Bundle-aware options (forwarded to `AlphaDataManager.download_files` when provided):
 ```python
 success, downloaded_cfg = manager.download_and_store_cfg_file(
     file_name="config.yaml",
@@ -227,9 +227,9 @@ success, downloaded_cfg = manager.download_and_store_cfg_file(
 ```
 
 Notes:
-- If `use_archive` is omitted (default), this method does not override MMGilly’s default and layout detection.
-- When bundle mode is used, `MMGillyDataManager` will extract files from the `.tar.zst` into the resolved local directory.
-- `metadata_name` defaults to `metadata.json` at the MMGilly layer when not provided.
+- If `use_archive` is omitted (default), this method does not override AlphaDataManager’s default and layout detection.
+- When bundle mode is used, `AlphaDataManager` will extract files from the `.tar.zst` into the resolved local directory.
+- `metadata_name` defaults to `metadata.json` at the AlphaDataManager layer when not provided.
 - The flags `streaming_multipart_enabled` (upload) and `streaming_archive_enabled` (download) are forwarded directly and override the corresponding config knobs when provided.
 
 #### End-to-end: bundle upload + bundle-aware download
@@ -277,7 +277,7 @@ print("Loaded:", downloaded_cfg)
 
 Notes:
 - Use the same `bundle_name` and `metadata_name` across upload and download for predictability when multiple bundles exist.
-- If you omit `use_archive` during download, `MMGillyDataManager` can auto-detect layout and still fetch the config correctly.
+- If you omit `use_archive` during download, `AlphaDataManager` can auto-detect layout and still fetch the config correctly.
 
 ---
 

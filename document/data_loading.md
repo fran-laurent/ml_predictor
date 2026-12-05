@@ -72,7 +72,7 @@ Each date represents one trading day of data for each symbol.
 This function is called before target computation. It checks whether data needs to be (re-)downloaded by comparing the current config against a saved `config.yaml` per symbol. If any of the following config keys differ, the symbol's data is re-downloaded: `data_split`, `reduce_every_x_ms`, `subsampler_cfg`, `tag`.
 
 **Download process:**
-1. Uses `AlphaStorageManager` (an external submodule) to connect to S3 bucket `deepr-cheetah` under the prefix `MMGillyData/`.
+1. Uses `AlphaStorageManager` (an external submodule) to connect to S3 bucket `deepr-cheetah` under the prefix `AlphaData/`.
 2. For each symbol and each date across all splits, downloads two types of data:
    - **Alphas**: Feature/indicator files (e.g., `market_data/<symbol>/<tag>/<date>/reduce_every_<X>ms/<subsampler>/alphas/0.feather`)
    - **Prices**: Price files (e.g., `.../<subsampler>/prices/0.feather`)

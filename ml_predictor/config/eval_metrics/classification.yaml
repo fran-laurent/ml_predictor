@@ -1,11 +1,11 @@
-metric_to_optimize:
-    # specify the metric to optimize (key in avg_val_metrics)
-    name: hit_ratio_ln_return_discounted_sum_gamma_0.99999498284_classification
+
+metric_to_optimize: # checkpoint metric, for model selection
+    name: classification_hit_ratio_mean # mean over all horizons (gammas); per-horizon: hit_ratio_ln_return_discounted_sum_gamma_<g>_classification
     direction: maximize
 
 metrics_cfg:
     compute_classification_hit_ratio:
-        column_regex: .*_classification
+        column_regex: .*_classification # regex  matching
         entropy_ths: 1 # 0 to 1, set to 1 to disable
         num_classes: ${data.target_calculator_cfg.common.num_classes}
 

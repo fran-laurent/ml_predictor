@@ -1,6 +1,3 @@
-# Vendored from MMGilly @ 08265bff+M1/M2 — ml/encoder/encoders.py
-# Only local edit: imports rewritten to package-relative (from .x import y).
-# Re-sync: diff against that path in MMGilly, ignoring the import lines.
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 import torch
@@ -9,9 +6,9 @@ from torch import nn
 from .rnn import _BaseRnnEncoder, make_rnn_encoder
 from .normalization import make_normalization
 from .ffn import FFNEncoder
-from .branch_stack import BranchStack
+from .branch.branch_stack import BranchStack
 from .feature_modulation import FiLM
-from .second_layer import HiddenLayerBranches
+from .branch.second_layer import HiddenLayerBranches
 
 
 def _assert_sequence_safe_normalization(
@@ -84,7 +81,7 @@ class Encoder(nn.Module):
 
         self._feature_modulation = feature_modulation
         self._feature_modulation_layer = feature_modulation_layer
-        # False (RL): the encoder reduces a window to one vector per observation.
+        # False: the encoder reduces a window to one vector per observation.
         # True (supervised): (B, T, F) -> (B, T, output_dim), one row per timestep.
         self._sequence_output = sequence_output
 
@@ -124,11 +121,14 @@ class Encoder(nn.Module):
         else:
             after_hl_dim = concat_dim
 
-        # Optional shared RNN over the concatenated branch outputs.
+        # Optional shared RNN over the concatenated branch outputs. The
+        # annotation is the scripted (lstm/gru) type; 'xlstm' also lands here
+        # but makes the Encoder non-scriptable (supervised-only, see xlstm_rnn.py).
         self.rnn: Optional[_BaseRnnEncoder] = None
         if rnn_cfgs and rnn_cfgs.get('rnn_type'):
             self.rnn = make_rnn_encoder(
                 rnn_cfgs['rnn_type'], after_hl_dim, rnn_cfgs['hidden_size'], device,
+                xlstm_cfg=rnn_cfgs.get('xlstm_cfg'),
             )
             ffn_input = self.rnn.output_dim
         else:

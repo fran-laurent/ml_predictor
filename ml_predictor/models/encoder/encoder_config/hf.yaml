@@ -1,6 +1,6 @@
 
-lr: 0.0001 #  the is a x0.1, scheduler up to lr_decay_final_step
-film_lr: 0.00001 # separate LR for FiLM generator (null -> share the encoder lr). Scheduler multiplier applies to both groups proportionally.
+lr: 0.000058 #  the is a x0.1, scheduler up to lr_decay_final_step
+film_lr: 0.0000058 # separate LR for FiLM generator (null -> share the encoder lr). Scheduler multiplier applies to both groups proportionally.
 lr_decay_final_step: 200000 # linear LR decay from 1.0 to 0.1 over this many steps
 lr_decay_min_factor: 0.1 # floor of the LR decay multiplier
 l2_factor: 1e-5 # L2 regularization factor
@@ -13,7 +13,7 @@ use_branches: true
 branch_type: ffn # options: ffn, gru, lstm — encoder type for each branch sub-network
 branch_size_factor: 1.0 # fallback width multiplier for branches with no per-branch override
 symbol_encoding: embedding # onehot | embedding — encode the traded symbol as a one-hot or a learned nn.Embedding (replaces the symbol one-hot in regime_branch)
-symbol_embedding_dim: 5 # embedding width, used only when symbol_encoding=embedding
+symbol_embedding_dim: 16 # embedding width, used only when symbol_encoding=embedding
 feature_modulation: true # whether to apply FiLM-style feature modulation before the encoder
 feature_modulation_layer: 2 # which layer FiLM modulates: 1 (regime branch input) or 2 (indicator features)
 feature_modulation_hidden_size: 16 # hidden size of the FiLM generator MLP
@@ -22,7 +22,7 @@ feature_modulation_freeze_until_positive: true # if true, freeze FiLM (gamma=1) 
 feature_modulation_unfreeze_threshold: -100 #0.05 # objective_to_max threshold above which FiLM is unfrozen, on validation checkpoint
 film_weight_decay: 1e-3
 
-base_hidden_sizes: [130] # [128, 128] for 1s sizes of the base network
+base_hidden_sizes: [190] # [128, 128] for 1s sizes of the base network
 
 use_orthogonal_init: true # whether to use orthogonal weight initialization (instead of default Kaiming)
 encoder_activation: gelu # options: relu, gelu, leaky_relu, tanh — activation function for hidden layers in the encoder (FFN)

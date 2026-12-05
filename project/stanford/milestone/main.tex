@@ -1,0 +1,272 @@
+\documentclass{article}
+
+% CS230 project milestone template, built on the official NeurIPS 2026 style file.
+% It uses the same setup as proposal_template/ and final_report_template/ so the
+% proposal, milestone, and final report share one look. Keep the [final] option: it
+% prints the author block and omits line numbers.
+% natbib is loaded by the style file; this makes citations numeric, e.g. [1, 2].
+% Remove the next line for author-year citations, e.g. (Vaswani et al., 2017).
+\PassOptionsToPackage{numbers,compress}{natbib}
+\usepackage[final]{neurips_2026}
+
+% to avoid loading the natbib package, add option nonatbib:
+%    \usepackage[final,nonatbib]{neurips_2026}
+
+\usepackage[utf8]{inputenc} % allow utf-8 input
+\usepackage[T1]{fontenc}    % use 8-bit T1 fonts
+\usepackage{hyperref}       % hyperlinks
+\usepackage{url}            % simple URL typesetting
+\usepackage{booktabs}       % professional-quality tables
+\usepackage{amsmath}        % \text, \tfrac
+\usepackage{amsfonts}       % blackboard math symbols
+\usepackage{nicefrac}       % compact symbols for 1/2, etc.
+\usepackage{microtype}      % microtypography
+\usepackage{xcolor}         % colors
+\usepackage{graphicx}       % figures
+% Page limit for the milestone, used in the text below. Update it here only.
+\newcommand{\pagelimit}{3}
+
+% Submission: upload this PDF on Gradescope.
+
+% State the full title of your project. Keep the same title across the milestone and
+% the final report where possible.
+\title{Project milestones: Multi-horizon returns prediction}
+
+% List the full name and SUNet ID of every team member.
+% Use \And between authors to let LaTeX decide where to break the line, and
+% \AND to force a line break at that point.
+\author{%
+  Francois Laurent \\
+  \texttt{fran01@stanford.edu} \\
+  %% examples of more authors
+  %% \And
+  %% Third Author \\
+  %% \texttt{email} \\
+  %% \AND
+  %% Fourth Author \\
+  %% \texttt{email} \\
+}
+
+\begin{document}
+
+\maketitle
+
+\section{Introduction}
+Over horizons of seconds to minutes, the price of a stock is driven by the flow of orders
+and by the liquidity resting in the limit order book. The goal of this project is an advanced deep
+learning \emph{multi-horizon} return predictor built on market microstructure data. In this first work, the input is a sequence of vectors of
+microstructure indicators that have been precomputed (as opposed to raw market data), one vector per market event; for every event the model outputs
+a class (down, flat, up) for the future return at each horizon. Deep networks are known to
+extract such signals from order-book data
+\cite{sirignano2019universal,zhang2019deeplob,zhang2021multihorizon,kolm2023deep}.
+
+We increase the complexity of the design in stages. A multi-layer perceptron (MLP) is the
+baseline. Stage~1 splits the inputs into \emph{branches}, stage~2 adds a sequence model to
+capture temporal dependencies, and stage~3 adds a regime modulator. Stage~4, adds a CNN that builds feature maps, as in DeepLOB \cite{zhang2019deeplob}, and in stage five,
+build sequence model with longer memory. This milestone covers the baseline and stages~1 to~3,
+which are all implemented, and reports the first results. For simplicity we work for now on
+one stock, GOOGL, and one horizon.
+
+\section{Dataset}
+The dataset consists of microstructure time series provided by Deepr Inc.; it is
+proprietary and not public. About 350 indicators (``alphas'') are computed from the
+Nasdaq message feed. They describe liquidity, order flow (creations, cancellations and
+executions), the rate of large orders, for the traded stock and stock indices. 350 of them are inputs here. Days were selected to cover
+a mix of market regimes, so that normalization statistics computed on the training days
+are representative. Only GOOGL is used at this stage. Each day covers the first 30~minutes
+of the regular session, which opens at 9:30~am. The data are subsampled on events, not on
+a clock: a row is emitted when the price has moved by more than a threshold
+\cite{lopezdeprado2018advances}, which gives 2{,}300 to 9{,}400 rows per day. We use 15
+training, 2 validation and 2 test days, split in time order, that is 53{,}810, 5{,}497
+and 5{,}599 labelled events. Appendix~\ref{app:data} gives the details.
+
+\section{Approach}
+\paragraph{Normalization.}
+Microstructure indicators have very heavy tails. Each indicator $x$ is first scaled by a
+\emph{conditional inter-quantile range} rule. On each training day we compute the 10th
+and 90th percentiles $q_{10}, q_{90}$ used for normalization. An indicator is also centred only when
+its median is away from zero, so that signed indicators keep their zero. The tails
+are then compressed by a symmetric logarithm \cite{webber2013bisymmetric,hafner2023mastering}
+applied beyond a threshold $\theta$:
+\begin{equation}
+  f(\tilde{x}) = \tilde{x} \ \ \text{if } |\tilde{x}| \le \theta, \qquad
+  f(\tilde{x}) = \mathrm{sign}(\tilde{x})\,\big(\theta + \ln(1 + |\tilde{x}| - \theta)\big)
+  \ \ \text{otherwise.}
+\end{equation}
+We prefer it to capping because it is continuous and keeps the order of extreme values.
+
+\paragraph{Labels.}
+An example is one day, a sequence $(x_1, \dots, x_T)$ with $x_t \in \mathbb{R}^{316}$.
+With the mid price $p_t$ and the return in basis points
+$r_t = 10^4 (\ln p_{t+1} - \ln p_t)$, the target is the discounted sum of future returns
+\cite{sutton2018reinforcement}, $G_t = \sum_{k \ge 0} \gamma^{k} r_{t+k}$, summed to the
+end of the sequence. The discount $\gamma$ sets the horizon, and one target per $\gamma$
+gives the multi-horizon setting; we currently use $\gamma = 0.98623$, a half-life of 50
+events. The label is \emph{down} if $G_t < -\tau$, \emph{up} if $G_t \ge \tau$ and
+\emph{flat} otherwise, with $\tau = 1$ basis point. Events in the last five minutes are
+dropped, as too little future remains. Discounted sum are used to smooth returns over a short period, otherwise too noisy (microstructure noise) and also to indicates market trends.
+
+\paragraph{Baseline and diamond shape.}
+The baseline is an MLP applied to each event independently:
+$350 \rightarrow 233 \rightarrow 155 \rightarrow 104 $ units with layer
+normalization \cite{ba2016layer} and ReLU, then a head $52 \rightarrow 26 \rightarrow 3$.
+Because the data are very noisy, all our designs narrow towards the head, to keep only the
+information useful for the prediction. With branches the shape is a diamond: the branches
+compress, a wider shared layer mixes them. The loss is the cross-entropy averaged over the labelled events.
+
+\paragraph{Stage 1: branches.}
+The indicators are split by name into groups $\mathcal{G}_1, \dots, \mathcal{G}_K$ that
+each hold one kind of information (order creation, cancellation and execution; price
+levels; liquidity; liquidity relative to flow; risk; regime; returns). Each group has its
+own sub-network, a branch, and the outputs are concatenated and passed to shared layers:
+\begin{equation}
+  h^{(k)}_t = f_k\big(x_t[\mathcal{G}_k]\big), \qquad
+  z_t = \big[h^{(1)}_t; \dots; h^{(K)}_t\big], \qquad
+  e_t = g(z_t), \qquad \hat{y}_t = \mathrm{head}(e_t).
+\end{equation}
+Branch $k$ has $\lceil \alpha_k |\mathcal{G}_k| \rceil$ units with $\alpha_k \le 1$, so it
+compresses its correlated inputs before they are mixed with the others. 
+
+\paragraph{Stage 2: sequence model.}
+The block types are chosen in the configuration, without code changes. A branch $f_k$ is a
+fully connected layer or a recurrent one, LSTM or GRU,
+the shared network $g$ is an optional stack of LSTM or GRU layers
+followed by an optional stack of fully connected layers. The same code therefore gives a
+feed-forward model, recurrent branches, a shared recurrent layer, or both.
+
+\paragraph{Stage 3: regime modulator.}
+Information is not incorporated into prices in the same way in a fast market and in a
+quiet one. To let the network adapt to market conditions we use feature-wise linear
+modulation (FiLM) \cite{perez2018film}. The regime branch, fed with time of day, message
+rate and price range, outputs a signal $c_t$ that scales and shifts every unit of the
+normalized branch outputs:
+\begin{equation}
+  z'_t = \gamma(c_t) \odot \mathrm{LN}(z_t) + \beta(c_t), \qquad
+  \gamma(c) = \tfrac{1}{2}\big(1 + \tanh(W_\gamma c + b_\gamma)\big), \quad
+  \beta(c) = \tanh(W_\beta c + b_\beta).
+\end{equation}
+$W_\gamma$ and $W_\beta$ start at zero, so the modulation is initially the same in all
+regimes, and it can be frozen during a warm-up. A variant modulates the raw inputs.
+
+\paragraph{Training.}
+A batch hold chunks of 500 events on all the 15 days of training. It is padded to the same length, with a mask on the padding if a sequential model is used. One optimizer step is applied pe chunk. With recurrent
+blocks this is truncated backpropagation through time \cite{williams1990efficient}: the
+state is carried between chunks but detached, and the first 100 events of a day are
+masked while it warms up. With feed-forward blocks a chunk is simply a batch of
+independent events. We use AdamW \cite{loshchilov2019decoupled} and clip the gradient
+norm at~1.
+
+\section{Partial Results}
+The metric is the accuracy over the three classes on the two validation days; the test
+days are untouched. Table~\ref{tab:results} gives the best value over training. The
+numbers are preliminary, and the best epoch is chosen on the validation days themselves,
+so they are optimistic.
+
+\begin{table}[h]
+  \centering
+  \small
+  \begin{tabular}{llrr}
+    \toprule
+    Model & Learning rate & Epochs & Validation accuracy (\%) \\
+    \midrule
+    Baseline      & $10^{-4}$ & 500 & 51.1 \\\
+    Stage 1, branches              & $10^{-6}$ & 500 & 55.0 \\
+    LSTM, 4 layers of 128 units, no branches      & $10^{-4}$ & 500 & 62.1 \\
+    LSTM, 4 layers of 128 units, no branches      & $10^{-6}$ & 500 & 64.6 \\
+    LSTM, Diamond, with branches                  & $10^{-6}$ & 500 & 52.6 \\
+    LSTM and feature modulation, Diamond , no branches               & $10^{-6}$ & 500 & 62.6 \\
+    
+    \bottomrule
+  \end{tabular}
+  \caption{Best validation accuracy of the runs completed so far (GOOGL, one horizon).}
+  \label{tab:results}
+\end{table}
+
+The plain LSTM at learning rate $10^{-6}$ beats the baseline class by 5 points. Despite our 15 training days, no clear overfitting were observed. 
+Branches had no clear impact on results. We  lowered learning rate to $10^{-6}$, which showed some better results for different models. 
+Below some example of the runs
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.49\linewidth]{training.png}\hfill
+  \includegraphics[width=0.49\linewidth]{validation.png}
+  \caption{Example runs: training (left) and validation (right).}
+  \label{fig:runs}
+\end{figure}
+
+\paragraph{Remaining work.}
+In order:  (i) more hyperparameters tuning is needed to draw conclusions (ii) use more data, more days and more
+stocks and predict several horizons at once; (iii) make the network deeper and implement
+stage~4, a design close to DeepLOB \cite{zhang2019deeplob} with convolutional feature
+maps; (iv) use sequence models with longer memory, such as xLSTM \cite{beck2024xlstm};  Long memory
+is essential in trading: order flow is strongly persistent \cite{lillo2004long}, and
+during a session the market keeps reacting to events from the beginning of the day.
+
+\section*{References}
+\renewcommand{\bibsection}{}   % the "References" heading is already typeset above
+{\small
+\bibliographystyle{plainnat}
+\bibliography{references}
+}
+
+\appendix
+\section{Data}
+\label{app:data}
+\paragraph{Source and format.}
+The data come from Deepr Inc. and are computed from Nasdaq messages for GOOGL. 
+\paragraph{Splits.}
+Table~\ref{tab:splits} gives the size and class balance of each split, and
+Table~\ref{tab:days} the same per day, for the label used in this report
+($\gamma = 0.98623$, $\tau = 1$ basis point). The \emph{flat} class is the smallest, about
+10\% of the events, and the balance between \emph{down} and \emph{up} changes from day to
+day.
+
+\begin{table}[h]
+  \centering
+  \small
+  \begin{tabular}{lrrrrrr}
+    \toprule
+    Split & Days & Rows & Labelled rows & Down (\%) & Flat (\%) & Up (\%) \\
+    \midrule
+    Train      & 15 & 61,819 & 53,810 & 47.4 &  9.8 & 42.8 \\
+    Validation &  2 &  5,977 &  5,497 & 51.4 &  8.6 & 40.0 \\
+    Test       &  2 &  6,152 &  5,599 & 45.7 & 11.8 & 42.5 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Size and class balance of the splits.}
+  \label{tab:splits}
+\end{table}
+
+\begin{table}[h]
+  \centering
+  \small
+  \begin{tabular}{llrrrrr}
+    \toprule
+    Date & Split & Rows & Labelled rows & Down (\%) & Flat (\%) & Up (\%) \\
+    \midrule
+    2025-12-24 & train & 2,284 & 2,100 & 41.0 & 12.5 & 46.5 \\
+    2026-01-29 & train & 6,199 & 5,368 & 63.9 & 8.8 & 27.3 \\
+    2026-02-13 & train & 9,364 & 8,102 & 43.6 & 11.1 & 45.3 \\
+    2026-03-03 & train & 5,946 & 5,242 & 43.9 & 8.7 & 47.4 \\
+    2026-03-31 & train & 2,864 & 2,361 & 39.8 & 7.2 & 52.9 \\
+    2026-04-02 & train & 3,115 & 2,694 & 36.7 & 8.5 & 54.9 \\
+    2026-04-28 & train & 3,449 & 3,050 & 44.8 & 9.3 & 45.9 \\
+    2026-06-17 & train & 3,499 & 3,048 & 59.4 & 11.2 & 29.4 \\
+    2026-06-18 & train & 4,760 & 4,125 & 62.4 & 9.2 & 28.4 \\
+    2026-06-25 & train & 7,164 & 6,034 & 43.9 & 10.3 & 45.8 \\
+    2026-08-31 & train & 2,727 & 2,443 & 53.2 & 10.6 & 36.2 \\
+    2026-09-01 & train & 2,602 & 2,336 & 33.6 & 12.5 & 53.9 \\
+    2026-09-02 & train & 2,336 & 2,027 & 33.4 & 6.9 & 59.7 \\
+    2026-09-03 & train & 3,133 & 2,859 & 43.9 & 9.3 & 46.8 \\
+    2026-09-04 & train & 2,377 & 2,021 & 52.1 & 9.7 & 38.2 \\
+    2026-09-08 & validation & 2,415 & 2,190 & 58.0 & 6.6 & 35.4 \\
+    2026-09-09 & validation & 3,562 & 3,307 & 47.1 & 9.9 & 43.0 \\
+    2026-09-10 & test & 2,509 & 2,287 & 45.3 & 12.8 & 41.9 \\
+    2026-09-11 & test & 3,643 & 3,312 & 46.0 & 11.1 & 42.9 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Size and class balance of each day.}
+  \label{tab:days}
+\end{table}
+
+\end{document}

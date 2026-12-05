@@ -8,13 +8,13 @@ from typing import List, Optional, Union, Tuple
 
 from alpha_storage_manager.core.config import load_app_config
 from alpha_storage_manager.adapters.s3_adapter import S3StorageAdapter
-from alpha_storage_manager.mmgilly_data_manager import MMGillyDataManager
+from alpha_storage_manager.alpha_data_manager import AlphaDataManager
 from alpha_storage_manager.core.logging_utils import setup_package_logging
 
 
 class S3ConfigManager:
     """
-    High-level orchestrator for S3 config files used alongside MMGilly data.
+    High-level orchestrator for S3 config files used alongside alpha data.
 
     Responsibilities:
     - Initialize S3 and data manager adapters from a single YAML settings file.
@@ -23,7 +23,7 @@ class S3ConfigManager:
     - Download, store locally, and compare configuration files against an in-memory source dict.
 
     Notes:
-    - Internally wraps an `S3StorageAdapter` and an `MMGillyDataManager`.
+    - Internally wraps an `S3StorageAdapter` and an `AlphaDataManager`.
     - Respects the `use_local_tag_folder` setting to control local path layout: `symbol[/tag]/date/...`.
     - Data availability checks are bundle-aware: when a `.tar.zst` archive is present, the manager prefers
       using the sidecar metadata JSON (default `metadata.json`) to enumerate original file names, falling
@@ -34,22 +34,22 @@ class S3ConfigManager:
         Initialize the S3ConfigManager and underlying adapters.
 
         Args:
-            s3_adapter_setting_cfg_file_path: Path to YAML config used to initialize S3 and MMGilly adapters.
-            use_local_tag_folder: Whether local paths include the tag segment (symbol/tag/date) when interacting with MMGilly data.
+            s3_adapter_setting_cfg_file_path: Path to YAML config used to initialize S3 and AlphaDataManager adapters.
+            use_local_tag_folder: Whether local paths include the tag segment (symbol/tag/date) when interacting with alpha data.
 
         Notes:
             - If the loaded app settings include `logging`, package logging is configured.
             - Exceptions from configuration loading or adapter initialization (e.g., S3 configuration) may propagate.
         """
         # initializing the alpha_storage_manager
-        self.mmgilly_data_app_settings = load_app_config(s3_adapter_setting_cfg_file_path)
-        if hasattr(self.mmgilly_data_app_settings, 'logging'):
-            setup_package_logging(self.mmgilly_data_app_settings.logging)
-        self.mmgilly_data_s3_adapter = S3StorageAdapter(config=self.mmgilly_data_app_settings)
+        self.alpha_data_app_settings = load_app_config(s3_adapter_setting_cfg_file_path)
+        if hasattr(self.alpha_data_app_settings, 'logging'):
+            setup_package_logging(self.alpha_data_app_settings.logging)
+        self.alpha_data_s3_adapter = S3StorageAdapter(config=self.alpha_data_app_settings)
         self.use_local_tag_folder = use_local_tag_folder
-        self._mmgilly_data_manager = MMGillyDataManager(
-            storage_adapter=self.mmgilly_data_s3_adapter,
-            config=self.mmgilly_data_app_settings,
+        self._alpha_data_manager = AlphaDataManager(
+            storage_adapter=self.alpha_data_s3_adapter,
+            config=self.alpha_data_app_settings,
             use_local_tag_folder=self.use_local_tag_folder,
         )
 
@@ -80,16 +80,14 @@ class S3ConfigManager:
             metadata_name (Optional[str]): Sidecar metadata filename stored next to the archive (defaults to `metadata.json` when None).
 
         Behavior:
-            - Uses `MMGillyDataManager.list_effective_dataset_files(...)` to detect layout and enumerate files.
+            - Uses `AlphaDataManager.list_effective_dataset_files(...)` to detect layout and enumerate files.
               * layout == 'bundle': compares expected base names (e.g., `file.feather`) against the sidecar/embedded list.
               * layout == 'separate': compares expected transport names (e.g., `file.feather.zst`) against S3 listing.
-            - If the new API is unavailable or returns an invalid result (e.g., due to mocks), falls back to the
-              legacy non-bundle-aware listing (`list_s3_files_in_folder`) and compares directly to `expected_file_list`.
 
         Returns:
             bool: True if all expected files are present for all dates, False otherwise.
         """
-        available_data_dates_in_s3 = self.mmgilly_data_s3_adapter.list_dates(symbol=symbol, tag=tag)
+        available_data_dates_in_s3 = self.alpha_data_s3_adapter.list_dates(symbol=symbol, tag=tag)
         set_available_data_dates_in_s3 = set(available_data_dates_in_s3)
         set_dates_list = set(dates_list)
         available = True
@@ -108,40 +106,22 @@ class S3ConfigManager:
                 expected_transport_names.append(f"{n}.zst" if is_file_compressed else n)
 
             for date_str in dates_list:
-                # Try the new bundle-aware API; if it fails (missing method, mock, or wrong shape), fall back.
-                try:
-                    files, layout = self._mmgilly_data_manager.list_effective_dataset_files(
-                        symbol=symbol,
-                        tag=tag,
-                        date=date_str,
-                        extra_subfolders=extra_subfolders,
-                        expected_file_extension=expected_file_extension,
-                        is_file_compressed=is_file_compressed,
-                        archive_bundle_name=archive_bundle_name,
-                        metadata_name=metadata_name,
-                    )
-                except Exception:
-                    files, layout = None, None
-
-                if isinstance(files, list) and layout in {"bundle", "separate"}:
-                    if layout == 'bundle':
-                        # Files are original names from metadata (e.g., '*.feather')
-                        available = available and (set(expected_base_names) == set(files))
-                    else:
-                        # Files are transport names listed in S3 (e.g., '*.feather.zst')
-                        available = available and (set(expected_transport_names) == set(files))
+                files, layout = self._alpha_data_manager.list_effective_dataset_files(
+                    symbol=symbol,
+                    tag=tag,
+                    date=date_str,
+                    extra_subfolders=extra_subfolders,
+                    expected_file_extension=expected_file_extension,
+                    is_file_compressed=is_file_compressed,
+                    archive_bundle_name=archive_bundle_name,
+                    metadata_name=metadata_name,
+                )
+                if layout == 'bundle':
+                    # Files are original names from metadata (e.g., '*.feather')
+                    available = available and (set(expected_base_names) == set(files))
                 else:
-                    # Legacy/back-compat path: per-file listing from S3
-                    available_files_in_s3 = self._mmgilly_data_manager.list_s3_files_in_folder(
-                        symbol=symbol,
-                        tag=tag,
-                        date=date_str,
-                        extra_subfolders=extra_subfolders,
-                        file_extension=expected_file_extension,
-                        is_compressed=is_file_compressed,
-                        return_file_names=True,
-                    )
-                    available = available and (set(expected_file_list or []) == set(available_files_in_s3))
+                    # Files are transport names listed in S3 (e.g., '*.feather.zst')
+                    available = available and (set(expected_transport_names) == set(files))
             return available
         else:
             return False
@@ -163,7 +143,7 @@ class S3ConfigManager:
             extra_subfolders (Optional[List[str]]): Additional subfolders in S3 path.
         """
         for date_str in date_list:
-            deleted_files_in_s3 = self._mmgilly_data_manager.delete_s3_files_in_folder(
+            deleted_files_in_s3 = self._alpha_data_manager.delete_s3_files_in_folder(
                 symbol=symbol, tag=tag, date=date_str,
                 extra_subfolders=extra_subfolders, is_compressed=True)
 
@@ -177,7 +157,7 @@ class S3ConfigManager:
         local_path: Union[str, Path],
         extra_subfolders: Optional[List[str]] = None,
         *,
-        # Bundle-related knobs (forwarded to MMGillyDataManager.upload_files when provided)
+        # Bundle-related knobs (forwarded to AlphaDataManager.upload_files when provided)
         archive_small_files: Optional[bool] = None,
         archive_threshold_count: Optional[int] = None,
         archive_threshold_total_mb: Optional[int] = None,
@@ -186,7 +166,7 @@ class S3ConfigManager:
         # Zstd tuning (forwarded when provided)
         zstd_level: Optional[int] = None,
         zstd_threads: Optional[int] = None,
-        # Stage B (upload pipelining): method-level gate forwarded to MMGillyDataManager.upload_files
+        # Stage B (upload pipelining): method-level gate forwarded to AlphaDataManager.upload_files
         streaming_multipart_enabled: Optional[bool] = None,
     ):
         """
@@ -204,17 +184,17 @@ class S3ConfigManager:
             archive_small_files (Optional[bool]): If provided, overrides bundling behavior for this upload. When True,
                 bundles the config file into an archive (tar.zst) instead of uploading per-file. When False, forces
                 per-file upload regardless of uploader config. When None (default), this method does not override and
-                MMGillyDataManager uses its own default/config.
+                AlphaDataManager uses its own default/config.
             archive_threshold_count (Optional[int]): Minimum file count to trigger bundling (AND condition with size if set).
             archive_threshold_total_mb (Optional[int]): Maximum total size (MB) to allow bundling (AND condition with count if set).
             bundle_name (Optional[str]): Base name for the bundle (appends .tar.zst if missing) when bundling is enabled.
             metadata_name (Optional[str]): Embedded metadata filename inside the tar and the sidecar filename uploaded next to it.
-                Defaults to 'metadata.json' at the MMGilly layer if not provided.
+                Defaults to 'metadata.json' at the AlphaDataManager layer if not provided.
             zstd_level (Optional[int]): Zstd compression level override for this call (1–19).
             zstd_threads (Optional[int]): Zstd threads override for this call (0=single, -1=all cores, N>0 specific threads).
             streaming_multipart_enabled (Optional[bool]): If True, enable Stage B upload pipelining for the archive path
                 (stream-compress + multipart). If False, force Stage A (upload-bytes) path. If None (default), this method
-                does not override and MMGillyDataManager will fall back to its config knob `uploader.streaming_multipart_enabled`
+                does not override and AlphaDataManager will fall back to its config knob `uploader.streaming_multipart_enabled`
                 (default False). Method argument takes precedence over config.
         """
         manifest_copy = deepcopy(manifest)
@@ -238,9 +218,9 @@ class S3ConfigManager:
             file_extension = '.json'
         else:
             raise ValueError(f"Unsupported config file extension: {file_name}")
-        # Build kwargs for MMGilly upload and forward optional overrides only if provided,
+        # Build kwargs for AlphaDataManager upload and forward optional overrides only if provided,
         # to preserve prior defaults when users do not specify them here.
-        mmgilly_kwargs = dict(
+        alpha_kwargs = dict(
             symbol=symbol,
             tag=tag,
             date=date,
@@ -252,23 +232,23 @@ class S3ConfigManager:
             file_names=[file_name[:-len(file_extension)]]
         )
         if archive_small_files is not None:
-            mmgilly_kwargs["archive_small_files"] = archive_small_files
+            alpha_kwargs["archive_small_files"] = archive_small_files
         if archive_threshold_count is not None:
-            mmgilly_kwargs["archive_threshold_count"] = archive_threshold_count
+            alpha_kwargs["archive_threshold_count"] = archive_threshold_count
         if archive_threshold_total_mb is not None:
-            mmgilly_kwargs["archive_threshold_total_mb"] = archive_threshold_total_mb
+            alpha_kwargs["archive_threshold_total_mb"] = archive_threshold_total_mb
         if bundle_name is not None:
-            mmgilly_kwargs["bundle_name"] = bundle_name
+            alpha_kwargs["bundle_name"] = bundle_name
         if metadata_name is not None:
-            mmgilly_kwargs["metadata_name"] = metadata_name
+            alpha_kwargs["metadata_name"] = metadata_name
         if zstd_level is not None:
-            mmgilly_kwargs["zstd_level"] = zstd_level
+            alpha_kwargs["zstd_level"] = zstd_level
         if zstd_threads is not None:
-            mmgilly_kwargs["zstd_threads"] = zstd_threads
+            alpha_kwargs["zstd_threads"] = zstd_threads
         if streaming_multipart_enabled is not None:
-            mmgilly_kwargs["streaming_multipart_enabled"] = streaming_multipart_enabled
+            alpha_kwargs["streaming_multipart_enabled"] = streaming_multipart_enabled
 
-        self._mmgilly_data_manager.upload_files(**mmgilly_kwargs)
+        self._alpha_data_manager.upload_files(**alpha_kwargs)
 
     def download_and_store_cfg_file(
         self,
@@ -279,7 +259,7 @@ class S3ConfigManager:
         local_path: Union[str, Path],
         extra_subfolders: Optional[List[str]] = None,
         *,
-        # Bundle-aware knobs (forwarded to MMGillyDataManager.download_files when provided)
+        # Bundle-aware knobs (forwarded to AlphaDataManager.download_files when provided)
         use_archive: Optional[bool] = None,
         archive_bundle_name: Optional[str] = None,
         metadata_name: Optional[str] = None,
@@ -297,15 +277,15 @@ class S3ConfigManager:
             local_path (Union[str, Path]): Local directory to store the file.
             extra_subfolders (Optional[List[str]]): Additional subfolders in S3 path.
             use_archive (Optional[bool]): If True, prefer downloading from a bundled archive (.tar.zst). If False, force
-                separate-file downloads. If None (default), do not override and let MMGillyDataManager decide based on
+                separate-file downloads. If None (default), do not override and let AlphaDataManager decide based on
                 layout detection and configuration.
             archive_bundle_name (Optional[str]): Preferred archive base name (without extension) if multiple bundles
                 exist in the folder; e.g., 'cfg_bundle' prefers 'cfg_bundle.tar.zst'.
             metadata_name (Optional[str]): Metadata filename used in bundle mode (embedded inside the tar and/or a
-                sidecar next to it). Defaults to 'metadata.json' at the MMGilly layer when not provided.
+                sidecar next to it). Defaults to 'metadata.json' at the AlphaDataManager layer when not provided.
             streaming_archive_enabled (Optional[bool]): If True, stream the archive directly from S3 response body into
                 zstd+tar readers. If False, force download-then-extract. If None (default), this method does not
-                override and MMGillyDataManager falls back to its config knob `downloader.streaming_archive_enabled`.
+                override and AlphaDataManager falls back to its config knob `downloader.streaming_archive_enabled`.
 
         Returns:
             tuple: (bool, dict or None). True and loaded config dict if the file was downloaded and loaded successfully, False and None otherwise.
@@ -317,8 +297,8 @@ class S3ConfigManager:
         else:
             raise ValueError(f"Unsupported config file extension: {file_name}")
         file_name_without_extension = file_name[:-len(file_extension)]
-        # Build kwargs for MMGilly download and forward optional overrides only if provided
-        mmgilly_kwargs = dict(
+        # Build kwargs for AlphaDataManager download and forward optional overrides only if provided
+        alpha_kwargs = dict(
             symbol=symbol,
             tag=tag,
             date=date,
@@ -330,15 +310,15 @@ class S3ConfigManager:
             file_names=[file_name_without_extension],
         )
         if use_archive is not None:
-            mmgilly_kwargs["use_archive"] = use_archive
+            alpha_kwargs["use_archive"] = use_archive
         if archive_bundle_name is not None:
-            mmgilly_kwargs["archive_bundle_name"] = archive_bundle_name
+            alpha_kwargs["archive_bundle_name"] = archive_bundle_name
         if metadata_name is not None:
-            mmgilly_kwargs["metadata_name"] = metadata_name
+            alpha_kwargs["metadata_name"] = metadata_name
         if streaming_archive_enabled is not None:
-            mmgilly_kwargs["streaming_archive_enabled"] = streaming_archive_enabled
+            alpha_kwargs["streaming_archive_enabled"] = streaming_archive_enabled
 
-        downloaded_files_list = self._mmgilly_data_manager.download_files(**mmgilly_kwargs)
+        downloaded_files_list = self._alpha_data_manager.download_files(**alpha_kwargs)
         file_exist = False
         loaded_dict = None
         if len(downloaded_files_list) > 0:

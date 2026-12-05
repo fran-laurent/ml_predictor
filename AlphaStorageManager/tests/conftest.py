@@ -116,16 +116,16 @@ def test_dir_in_test_files_fixture(test_files_dir_fixture: Path) -> Path:
     return d
 
 # ------------------------------
-# MMGillyDataManager shared fixtures
+# AlphaDataManager shared fixtures
 # ------------------------------
 import io
 import tarfile
 import zstandard as zstd
-from alpha_storage_manager.mmgilly_data_manager import MMGillyDataManager
+from alpha_storage_manager.alpha_data_manager import AlphaDataManager
 
 
 class DM_DummyStorageAdapter:
-    """Lightweight dummy adapter for MMGillyDataManager tests.
+    """Lightweight dummy adapter for AlphaDataManager tests.
 
     Tracks uploaded/downloaded objects in dicts and exposes a minimal S3 client mock
     surface (get_paginator) and bucket_name/s3_path_prefix attributes.
@@ -152,20 +152,20 @@ class DM_DummyStorageAdapter:
 
 
 class DM_DummyConfig:
-    """Minimal config holder for MMGillyDataManager tests."""
+    """Minimal config holder for AlphaDataManager tests."""
     pass
 
 
 @pytest.fixture
 def dummy_adapter():
-    """Provide a fresh dummy storage adapter for MMGillyDataManager tests."""
+    """Provide a fresh dummy storage adapter for AlphaDataManager tests."""
     return DM_DummyStorageAdapter()
 
 
 @pytest.fixture
-def mmgilly_mgr(dummy_adapter):
-    """Provide an MMGillyDataManager wired to the dummy adapter with a minimal config."""
-    return MMGillyDataManager(dummy_adapter, DM_DummyConfig())
+def alpha_mgr(dummy_adapter):
+    """Provide an AlphaDataManager wired to the dummy adapter with a minimal config."""
+    return AlphaDataManager(dummy_adapter, DM_DummyConfig())
 
 
 @pytest.fixture

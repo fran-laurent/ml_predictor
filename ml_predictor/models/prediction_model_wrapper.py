@@ -120,6 +120,8 @@ class PredictionModelWrapper(nn.Module):
         start_idx = 0
         last_states = None
         apply_warm_up_mask = True
+
+        # TBPTT
         while start_idx < seq.shape[1]:
             sub_seq = seq[:, start_idx:start_idx + self._sub_seq_len]
             y_pred, last_states, info = self._model(
@@ -153,7 +155,9 @@ class PredictionModelWrapper(nn.Module):
             self._entropy_th = self._entropy_scheduler.step()
     
     def save_model(self, best_model_path: Path):
-        if self.unwrapped_model.rnn_type == "lstm": # save as pickle object
+        # branched is pickled whole: rebuilding it needs alpha_names and the
+        # branch design, which a bare state_dict does not carry.
+        if self.unwrapped_model.model_type in ("lstm", "branched"): # save as pickle object
             torch.save(self.unwrapped_model, best_model_path)
-        elif self.unwrapped_model.rnn_type == "xlstm": # save state dict
+        elif self.unwrapped_model.model_type == "xlstm": # save state dict
             torch.save(self.unwrapped_model.state_dict(), best_model_path)

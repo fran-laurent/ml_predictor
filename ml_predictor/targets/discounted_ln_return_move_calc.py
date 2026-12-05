@@ -22,9 +22,9 @@ class DiscountedLnReturnMoveCalculator(DiscountedSumCalculator):
     ):  
         assert num_classes >= 3, "Number of classes must be at least 3 for classification targets."
         assert num_classes % 2 == 1, "Number of classes must be odd for classification targets."
-        assert 2*len(classification_thresholds) + 1 == num_classes, \
-            f"Number of thresholds must be {(num_classes - 1) // 2} for {num_classes} classes."
-        
+        assert len(classification_thresholds) == len(gammas), \
+            f"Need one threshold list per gamma: got {len(classification_thresholds)} lists for {len(gammas)} gammas."
+
         self._num_classes = num_classes
 
         super().__init__(
@@ -41,12 +41,19 @@ class DiscountedLnReturnMoveCalculator(DiscountedSumCalculator):
             subsampler_folder
         )
 
+        # One symmetric threshold set per gamma, in the same order as `gammas`
+        # (DiscountedSumCalculator emits one column per gamma in that order).
         self._classification_thresholds = []
-        ths = sorted(classification_thresholds) # ascending
-        assert ths[0] != 0, "Threshold must not contain 0."
-        self._classification_thresholds.append(
-            [-th for th in reversed(ths)] + ths
-        )
+        for ths in classification_thresholds:
+            assert not isinstance(ths, (int, float)), \
+                "classification_thresholds must be a list of lists (one per gamma), e.g. [[1], [1.22], [1.73]]."
+            assert 2 * len(ths) + 1 == num_classes, \
+                f"Number of thresholds must be {(num_classes - 1) // 2} for {num_classes} classes, got {list(ths)}."
+            ths = sorted(ths)  # ascending
+            assert ths[0] > 0, "Thresholds must be strictly positive (they are mirrored around 0)."
+            self._classification_thresholds.append(
+                [-th for th in reversed(ths)] + ths
+            )
 
     def _set_return_calculator(
         self, 

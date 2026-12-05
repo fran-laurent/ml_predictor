@@ -25,7 +25,7 @@ To run this example:
 
 Note:
 - S3 layout uses tag folders by design: <tag>/<symbol>/<date>/...
-- MMGillyDataManager (not used in this example) defaults to placing local files under symbol/tag/date when
+- AlphaDataManager (not used in this example) defaults to placing local files under symbol/tag/date when
   interacting with local paths (use_local_tag_folder=True).
 - AlphaUploader local CSV layout is unchanged; you point it to your CSV root and it manages S3 keys including the tag.
 """

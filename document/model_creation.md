@@ -28,7 +28,7 @@ def create_model(input_size, num_targets, model_cfg, device) -> PredictionModelW
 
 **Steps:**
 1. Extracts `loss_fn_cfg`, `warm_start`, and `sub_seq_len` from `model_cfg`.
-2. Dispatches to `_create_from_model_name()` to build the raw RNN model.
+2. Builds the raw model directly as `PredictorModel(**model_cfg, ...)`.
 3. If `warm_start` is set (path to a `.pth` file), loads pre-trained weights via `model.load_state_dict()`.
 4. Wraps the model in `PredictionModelWrapper` and moves it to the target device.
 
@@ -75,7 +75,7 @@ sub_seq_len: 500
 
 # From single_head_lstm.yaml
 name: single_head_rnn
-rnn_type: lstm
+model_type: lstm
 warm_start: null
 ```
 
@@ -97,13 +97,13 @@ Defined in `models/rnn/base_rnn.py`. This class sets up the RNN core and manages
 
 **Constructor flow:**
 1. Determines `is_classification` from `target_calculator_cfg['type']`.
-2. Creates the RNN backbone based on `rnn_type`.
+2. Creates the RNN backbone based on `model_type`.
 3. Adds a dropout layer.
 4. Calls `_set_head()` to create the output head (classification or regression).
 
 #### RNN Backends
 
-| `rnn_type` | Implementation | Hidden State Shape |
+| `model_type` | Implementation | Hidden State Shape |
 |---|---|---|
 | `lstm` | `torch.nn.LSTM` | Tuple of `(h, c)`, each `(num_layers, batch_size, hidden_size)` |
 | `rtu` | `StackedRTU` (custom) | List of per-layer state tuples |
@@ -262,9 +262,9 @@ For classification, the raw model output `(B, T, num_classes * num_targets)` is 
 
 ```python
 def save_model(self, best_model_path):
-    if rnn_type == "lstm":
+    if model_type == "lstm":
         torch.save(self.unwrapped_model, best_model_path)  # pickle
-    elif rnn_type == "xlstm":
+    elif model_type == "xlstm":
         torch.save(self.unwrapped_model.state_dict(), best_model_path)  # state dict
 ```
 

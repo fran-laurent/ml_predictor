@@ -1,6 +1,7 @@
 from pathlib import Path
 from concurrent.futures import ProcessPoolExecutor
 from typing import Dict, Any, Callable
+import functools
 import logging
 import sys
 import os
@@ -29,6 +30,11 @@ def main(cfg: DictConfig):
     os.makedirs(analysis_dir, exist_ok=True)
     for name in cfg.data_analyzer_cfg.analyzers_to_run:
         data_analysis_fn = _get_data_analysis_fn(name)
+        if name == "plot_target_distribution":
+            data_analysis_fn = functools.partial(
+                data_analysis_fn,
+                num_classes=cfg.data.target_calculator_cfg.common.num_classes,
+            )
         data_analyzer_cfg = cfg.data_analyzer_cfg.get(name, {})
 
         with ProcessPoolExecutor() as executor:

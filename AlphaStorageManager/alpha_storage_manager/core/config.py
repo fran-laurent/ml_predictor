@@ -101,11 +101,11 @@ class UploaderSettings(BaseModel):
     cleanup_local_files: bool = Field(default=False, description="Whether to clean up local files after successful upload.")
 
     # Bundling knobs (Phase 2) — commented, not active yet
-    # These are potential future config fields to control MMGillyDataManager bundling via YAML.
-    # Until implemented in this model, control bundling via MMGillyDataManager.upload_files() parameters.
+    # These are potential future config fields to control AlphaDataManager bundling via YAML.
+    # Until implemented in this model, control bundling via AlphaDataManager.upload_files() parameters.
     #
     # Bundling knobs (Phase 2)
-    # These control MMGillyDataManager bundling via YAML, or are overridden by method args.
+    # These control AlphaDataManager bundling via YAML, or are overridden by method args.
     # archive_small_files: Whether to bundle many small files into a single archive (.tar.zst) per folder.
     #   Default behavior is ON at the method level; YAML serves as default when method args are omitted.
     # archive_threshold_count: Minimum file count required to trigger bundling. Used with AND semantics together with total size.
@@ -123,7 +123,7 @@ class UploaderSettings(BaseModel):
         description="Maximum total size in MB allowed to trigger bundling (AND with file count)."
     )
     
-    # Phase 3.4 (zstd tuning) — Optional knobs applied by MMGillyDataManager
+    # Phase 3.4 (zstd tuning) — Optional knobs applied by AlphaDataManager
     # compression_level (Optional[int], 1–19): Lower = faster, less compression; higher = slower, more compression.
     # If omitted, defaults to 3 (preserves current behavior).
     compression_level: Optional[int] = Field(

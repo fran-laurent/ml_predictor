@@ -1,6 +1,3 @@
-# Vendored from MMGilly @ 08265bff+M1/M2 — ml/rl/symbol_embedding.py
-# Only local edit: imports rewritten to package-relative (from .x import y).
-# Re-sync: diff against that path in MMGilly, ignoring the import lines.
 """Optional learned embedding for the traded-symbol one-hot.
 
 The symbol identity is fed to the network as a one-hot vector (a block of

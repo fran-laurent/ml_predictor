@@ -1,25 +1,63 @@
+# branches → shared RNN → shared fully connected layers → head.
 defaults:
-  - rnn
-  - branch_design: mmgilly
-  - _self_
+    - prediction_model
+    - _self_
 
-name: rnn_model
-rnn_type: branched
+
+# TO CLEAN: hidden_size and num_layers are unused by model_type: branched.
+hidden_size: 256 # to clean up, only for  model_type: rnn
+num_layers: 4 # to clean up, same
+dropout: 0
+target_calculator_cfg: ${data.target_calculator_cfg}
+sub_seq_len: 1000  # 35 for ffn # = chunk, sequence length to be processed at once
+
+
+model_type: branched
 
 # The branch design routes alpha columns into sub-networks by name prefix.
-# `branch_design` above composes into cfg.model.branch_design; the encoder
-# selects one design from it by name.
-branch_design_name: main_long_design
+# It is NOT composed here: the encoder loads the packaged design file,
+# models/encoder/encoder_config/branch_design.yaml (single source of truth),
+# and selects one design from it by name.
+secondary_assets: [SPY, QQQ]
+branch_design_name: raw #main_and_regime_design # short_memory_design
+
 
 branch_type: ffn # ffn | gru | lstm — ffn has a one-timestep receptive field
 branch_size_factor: 1.0
-encoder_ffn_hidden_sizes: [130]
-encoder_activation: gelu
+
+# Net after branches
+encoder_ffn_hidden_sizes: [44] #[238, 178, 133, 100]
+shared_rnn_type: xlstm # lstm | gru | xlstm | null
+shared_rnn_hidden_size: [252] # lstm/gru: one entry per layer; xlstm: exactly one entry (the width, e.g. [128])
+# Only read when shared_rnn_type: xlstm (supervised only: needs torch>=2.4 + a GPU, not TorchScript-able).
+# sub_seq_len MUST be a multiple of chunk_size (e.g. sub_seq_len: 1024), otherwise the
+# carried state includes zero-padded steps and the run stops with an error.
+# The width (shared_rnn_hidden_size) must be divisible by num_heads.
+shared_xlstm_cfg:
+  num_blocks: 5          # depth
+  num_heads: 3
+  slstm_at: [2]          # block indices that are sLSTM (others are mLSTM); [] = mLSTM only
+  chunk_size: 64         # mLSTM kernel chunk length, fkor speed vs meemory
+  slstm_backend: cuda    # cuda | vanilla
+  conv1d_kernel_size: 4
+  qkv_proj_blocksize: 4
+  proj_factor: 1.5       # sLSTM feed-forward expansion
+  
+encoder_activation: relu
 nn_normalization: layer_norm
 
-feature_modulation: false
-symbol_encoding: onehot # SL has no symbol_* columns yet, so `embedding` no-ops
-symbol_embedding_dim: 0
+symbol_encoding: embedding # onehot | embedding — encode the traded symbol as a one-hot or a learned nn.Embedding
+symbol_embedding_dim: 16 # embedding width, used only when symbol_encoding=embedding
+
+# FiLM — off for this test.
+feature_modulation: true # whether to apply FiLM-style feature modulation before the encoder
+feature_modulation_layer: 2 # which layer FiLM modulates: 1 (regime branch input) or 2 (indicator features)
+feature_modulation_hidden_size: 16 # hidden size of the FiLM generator MLP
+feature_modulation_use_beta: false # FiLM applies both gamma (scale) and beta (shift)
+feature_modulation_freeze_until_positive: false # if true, freeze FiLM (gamma=1) and unfreeze on first positive objective_to_max
+feature_modulation_unfreeze_threshold: 0.4 # objective_to_max threshold above which FiLM is unfrozen
+film_lr: null # no separate FiLM lr — the FiLM generator shares the encoder lr
+film_weight_decay: 0
 
 # Branch index buffers are derived from the design and saved in the checkpoint,
 # so editing the design turns a warm start into a shape error.

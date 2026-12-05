@@ -8,7 +8,7 @@ reset reached into the state the wrapper was carrying between sub-sequence
 chunks.
 
 What made it silent: on chunks 2+ the reset's return value is discarded one line
-later (``rnn_model.py:73-74`` assigns ``last_states`` over it). A pure reset
+later (``predictor_model.py:73-74`` assigns ``last_states`` over it). A pure reset
 would be a dead store; the in-place write gave a dead computation a destructive
 side effect. And ``loss.backward()`` runs per chunk (``trainer.py:297``), so the
 graph was already freed and autograd never complained.
@@ -26,7 +26,7 @@ sys.path.append(os.path.realpath(os.path.dirname(__file__) + "/../../.."))
 
 from ml_predictor.models.encoder._nested_state import detach_nested_state, reset_nested_state
 from ml_predictor.models.encoder.lstm_encoder import LSTMEncoder
-from ml_predictor.models.rnn.rnn_model import RNNModel
+from ml_predictor.models.predictor_model import PredictorModel
 
 BATCH, SEQ_LEN, INPUT_SIZE, HIDDEN, NUM_LAYERS, NUM_TARGETS = 4, 6, 5, 8, 2, 3
 REG_CFG = {"type": "regression"}
@@ -144,14 +144,14 @@ def test_chunk_carry_survives_a_nonsequential_flag():
 
     ``is_sequential`` describes the boundary between *batches*, so within one
     window a sample must carry across chunk boundaries regardless of it. That is
-    why ``rnn_model.py:73-74`` lets ``last_states`` override the reset. Before
+    why ``predictor_model.py:73-74`` lets ``last_states`` override the reset. Before
     the fix the reset zeroed ``last_states`` in place first, so the override
     handed back an already-wiped state.
     """
     torch.manual_seed(0)
-    model = RNNModel(
+    model = PredictorModel(
         input_size=INPUT_SIZE, hidden_size=HIDDEN, num_layers=NUM_LAYERS,
-        dropout=0.0, num_targets=NUM_TARGETS, rnn_type="lstm",
+        dropout=0.0, num_targets=NUM_TARGETS, model_type="lstm",
         target_calculator_cfg=REG_CFG,
     ).eval()
 
@@ -178,9 +178,9 @@ def test_chunk_carry_survives_a_nonsequential_flag():
 def test_full_sequence_equals_two_chunks():
     """The consequence of the above, stated as a numeric identity."""
     torch.manual_seed(0)
-    model = RNNModel(
+    model = PredictorModel(
         input_size=INPUT_SIZE, hidden_size=HIDDEN, num_layers=NUM_LAYERS,
-        dropout=0.0, num_targets=NUM_TARGETS, rnn_type="lstm",
+        dropout=0.0, num_targets=NUM_TARGETS, model_type="lstm",
         target_calculator_cfg=REG_CFG,
     ).eval()
     seq = torch.randn(BATCH, SEQ_LEN * 2, INPUT_SIZE)

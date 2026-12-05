@@ -47,7 +47,7 @@ logging:
 def manager(config_file):
     with patch('alpha_storage_manager.s3_config_manager.load_app_config') as mock_load_cfg, \
          patch('alpha_storage_manager.s3_config_manager.S3StorageAdapter') as mock_adapter, \
-         patch('alpha_storage_manager.s3_config_manager.MMGillyDataManager') as mock_dm:
+         patch('alpha_storage_manager.s3_config_manager.AlphaDataManager') as mock_dm:
         from alpha_storage_manager.core.config import LoggingSettings
         mock_config = MagicMock()
         mock_config.logging = LoggingSettings(level="INFO", format="%(asctime)s - %(levelname)s - %(message)s")
@@ -63,8 +63,10 @@ def test_init_removes_keys(sample_manifest, config_file):
     assert 'paths' not in cleaned
 
 def test_check_data_availability_in_s3(manager):
-    manager.mmgilly_data_s3_adapter.list_dates.return_value = ['20230101', '20230102']
-    manager._mmgilly_data_manager.list_s3_files_in_folder.return_value = ['file1.feather', 'file2.feather']
+    manager.alpha_data_s3_adapter.list_dates.return_value = ['20230101', '20230102']
+    manager._alpha_data_manager.list_effective_dataset_files.return_value = (
+        ['file1.feather', 'file2.feather'], 'bundle'
+    )
     assert manager.check_data_availability_in_s3(
         symbol='AAPL',
         tag='v1',
@@ -83,7 +85,7 @@ def test_create_and_upload_cfg_file_forward_knobs(manager, sample_manifest, tmp_
     tag = 'v1'
     date = '20230101'
     local_path = tmp_path
-    with patch.object(manager, '_mmgilly_data_manager') as mock_dm:
+    with patch.object(manager, '_alpha_data_manager') as mock_dm:
         manager.create_and_upload_cfg_file(
             manifest=sample_manifest,
             file_name=file_name,
@@ -115,7 +117,7 @@ def test_download_and_store_cfg_file(manager, tmp_path, file_ext, save_load, con
     fake_path = tmp_path / symbol / date / file_name
     fake_path.parent.mkdir(parents=True)
     fake_path.write_text(content_dump({'foo': 'bar'}))
-    with patch.object(manager, '_mmgilly_data_manager') as mock_dm:
+    with patch.object(manager, '_alpha_data_manager') as mock_dm:
         mock_dm.download_files.return_value = [str(fake_path)]
         success, loaded = manager.download_and_store_cfg_file(
             file_name=file_name,
@@ -283,7 +285,7 @@ def test_compare_cfg_static_methods():
 
 def test_create_and_upload_cfg_file_forward_knobs(manager, sample_manifest, tmp_path):
     """
-    Ensure create_and_upload_cfg_file forwards bundle and zstd knobs to MMGillyDataManager.upload_files
+    Ensure create_and_upload_cfg_file forwards bundle and zstd knobs to AlphaDataManager.upload_files
     when provided by the caller.
     """
     file_name = 'test.yaml'
@@ -291,7 +293,7 @@ def test_create_and_upload_cfg_file_forward_knobs(manager, sample_manifest, tmp_
     tag = 'v1'
     date = '20230101'
     local_path = tmp_path
-    with patch.object(manager, '_mmgilly_data_manager') as mock_dm:
+    with patch.object(manager, '_alpha_data_manager') as mock_dm:
         manager.create_and_upload_cfg_file(
             manifest=sample_manifest,
             file_name=file_name,
@@ -328,7 +330,7 @@ def test_create_and_upload_cfg_file_forward_knobs(manager, sample_manifest, tmp_
 
 def test_download_and_store_cfg_file_forward_knobs(manager, tmp_path):
     """
-    Ensure download_and_store_cfg_file forwards bundle-aware knobs to MMGillyDataManager.download_files
+    Ensure download_and_store_cfg_file forwards bundle-aware knobs to AlphaDataManager.download_files
     when provided by the caller.
     """
     file_name = 'test.yaml'
@@ -340,7 +342,7 @@ def test_download_and_store_cfg_file_forward_knobs(manager, tmp_path):
     fake_path = tmp_path / symbol / date / file_name
     fake_path.parent.mkdir(parents=True)
     fake_path.write_text(yaml.dump({'foo': 'bar'}))
-    with patch.object(manager, '_mmgilly_data_manager') as mock_dm:
+    with patch.object(manager, '_alpha_data_manager') as mock_dm:
         mock_dm.download_files.return_value = [str(fake_path)]
         success, loaded = manager.download_and_store_cfg_file(
             file_name=file_name,

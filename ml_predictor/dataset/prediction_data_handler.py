@@ -109,7 +109,7 @@ class PredictionDataHandler:
 
         alphas = self._restore_index(alphas)
         # print(f"Date: {date}, Alpha length: {len(alphas)}")
-        # targets = self._restore_index(targets)
+        targets = self._restore_index(targets)
         # print(f"Date: {date}, Target length: {len(targets)}")
         if len(targets) < len(alphas):
             alphas = alphas.loc[targets.index]
@@ -132,7 +132,8 @@ class PredictionDataHandler:
         parent_path = self.get_parent_path(symbol, date)
         target_path = parent_path / "targets"
         target_path.mkdir(parents=True, exist_ok=True)
-        pd.DataFrame(targets).to_feather(target_path / f"{file_index}.feather")
+        # pandas < 2 can't write a non-default index to feather, so store it as a column
+        pd.DataFrame(targets).reset_index().to_feather(target_path / f"{file_index}.feather")
 
     def dump_encoded_alpha(
         self, 

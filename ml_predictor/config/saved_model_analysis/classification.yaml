@@ -2,6 +2,11 @@ defaults:
   - common
   - _self_
 
+# false: no analyzer is built (no extra data loading, nothing runs at checkpoints)
+enabled: false
+
+# Specify all functions ran during checpoint
+
 analyses_to_run:
   - analyze_prediction
   - plot_hit_ratio_vs_entropy_ths

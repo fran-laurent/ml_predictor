@@ -41,9 +41,9 @@ def download_data_from_s3_if_missing(
     if symbols_to_download == []:
         return
         
-    mmgilly_data_downloader_cfg = load_app_config(Path(os.environ["PROJECT_ROOT"]) / "config/data/mmgilly_data_manager.yaml")
-    mmgilly_data_s3_adapter = S3StorageAdapter(config=mmgilly_data_downloader_cfg)
-    mmgilly_data_manager = MMGillyDataManager(storage_adapter=mmgilly_data_s3_adapter, config=mmgilly_data_downloader_cfg)
+    alpha_data_downloader_cfg = load_app_config(Path(os.environ["PROJECT_ROOT"]) / "config/data/s3_alpha_data_manager.yaml")
+    alpha_data_s3_adapter = S3StorageAdapter(config=alpha_data_downloader_cfg)
+    alpha_data_manager = MMGillyDataManager(storage_adapter=alpha_data_s3_adapter, config=alpha_data_downloader_cfg)
 
     if subsampler_cfg['type'] == "every_x_step":
         ms_step_size_int = subsampler_cfg['every_x_step']['ms_step_size']
@@ -64,7 +64,7 @@ def download_data_from_s3_if_missing(
             # os.makedirs(destination_folder_path, exist_ok=True)
             # wait for mukesh to finish compare configs
             # download alphas
-            mmgilly_data_manager.download_files(
+            alpha_data_manager.download_files(
                 symbol=symbol,
                 tag=tag,
                 date=date,
@@ -73,7 +73,7 @@ def download_data_from_s3_if_missing(
                 decompress=True,
                 overwrite=True
             )
-            mmgilly_data_manager.download_files(
+            alpha_data_manager.download_files(
                 symbol=symbol,
                 tag=tag,
                 date=date,

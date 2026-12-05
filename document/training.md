@@ -29,9 +29,10 @@ objective = trainer.train()
 
 1. **Optimizer setup**: Creates `AdamW` with configured learning rate and weight decay.
    ```python
-   # config/trainer/optimizer/adamw.yaml
-   lr: 0.0001
-   weight_decay: 1e-3
+   # config/trainer/default.yaml
+   optimizer:
+       lr: 0.0001
+       weight_decay: 1e-3
    ```
 
 2. **W&B setup**: Stores config for deferred initialization (initialized lazily in `train()`).
@@ -56,10 +57,12 @@ wandb:
     entity: null
     run_name_prefix: ${now:%Y-%m-%d}
     offline: false
-
-# config/trainer/optimizer/adamw.yaml
-lr: 0.0001
-weight_decay: 1e-3
+optimizer: # AdamW
+    lr: 0.0001
+    weight_decay: 1e-3
+lr_scheduler: # ReduceLROnPlateau on a validation metric, see config/trainer/default.yaml
+    type: reduce_on_plateau
+    metric: classification_accuracy_mean
 ```
 
 ---

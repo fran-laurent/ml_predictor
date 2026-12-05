@@ -1,0 +1,542 @@
+\documentclass{article}
+
+% CS230 project report template, built on the official NeurIPS 2026 style file.
+% Keep the [final] option: it prints the author block and omits line numbers.
+% natbib is loaded by the style file; this makes citations numeric, e.g. [1, 2].
+% Remove the next line for author-year citations, e.g. (Vaswani et al., 2017).
+\PassOptionsToPackage{numbers,compress}{natbib}
+\usepackage[final]{neurips_2026}
+
+% to avoid loading the natbib package, add option nonatbib:
+%    \usepackage[final,nonatbib]{neurips_2026}
+
+\usepackage[utf8]{inputenc} % allow utf-8 input
+\usepackage[T1]{fontenc}    % use 8-bit T1 fonts
+\usepackage{hyperref}       % hyperlinks
+\usepackage{url}            % simple URL typesetting
+\usepackage{booktabs}       % professional-quality tables
+\usepackage{array}          % ragged-right paragraph columns
+\usepackage{amsmath}        % \text, \tfrac
+\usepackage{amsfonts}       % blackboard math symbols
+\usepackage{nicefrac}       % compact symbols for 1/2, etc.
+\usepackage{microtype}      % microtypography
+\usepackage{xcolor}         % colors
+\usepackage{graphicx}       % figures
+% Page limit for the main content, used in the text below. Update it here only.
+\newcommand{\pagelimit}{5}
+
+% Includes a figure if the file exists, otherwise prints a framed placeholder.
+\newcommand{\figorplaceholder}[2]{%
+  \IfFileExists{#2}{\includegraphics[width=#1]{#2}}%
+  {\fbox{\parbox[c][0.3\linewidth][c]{\dimexpr#1-2\fboxsep-2\fboxrule}{\centering\small\texttt{#2}\\ missing}}}}
+
+\title{Multi-horizon returns prediction}
+
+% Use \And between authors to let LaTeX decide where to break the line, and
+% \AND to force a line break at that point.
+\author{%
+  Francois Laurent \\
+  \texttt{fran01@stanford.edu} \\
+  %% examples of more authors
+  %% \And
+  %% Third Author \\
+  %% \texttt{email} \\
+  %% \AND
+  %% Fourth Author \\
+  %% \texttt{email} \\
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+We predict the short-term direction of a stock price from market microstructure data.
+Starting from a multi-layer perceptron baseline, we increase the complexity of the design
+in stages. Stages 1 to 3 add input branches that group indicators by type, a recurrent
+sequence model, and a regime modulator based on feature-wise linear modulation. Stages 4
+and 5 add CNN encoders of the order book as branches, followed by an xLSTM. In stages 1 to 3
+the input is a sequence of precomputed microstructure indicators; in stages 4 and 5 it is
+built from raw orders and executions. The input is one vector per market event, and for
+every event the model outputs a class (down, flat, up) for the discounted sum of future
+returns at multiple horizons on GOOGL. A CNN-xLSTM reaches 69.8 \% validation accuracy against 51.3\% for the baseline.
+\end{abstract}
+
+\section{Introduction}
+Over horizons of seconds to minutes, the price of a stock is driven by the flow of orders
+and by the liquidity resting in the limit order book. The goal of this project is an
+advanced deep learning \emph{multi-horizon} return predictor built on market
+microstructure data. First, the input is a sequence of precomputed microstructure
+indicators (as opposed to raw market data), one vector per market event. Second, the input
+is built from raw data: order-book snapshots, order creations, cancellations and
+modifications, and executions on different venues. For every event the model outputs a
+class (down, flat, up) for the future return at each horizon.
+
+We increased the complexity of the design in stages. A multi-layer perceptron (MLP) is the
+baseline. Stage~1 splits the inputs into \emph{branches}, stage~2 adds a sequence model to
+capture temporal dependencies, and stage~3 adds a regime modulator. Stage~4 adds a CNN encoder of the
+order book inspired by DeepLOB \cite{zhang2019deeplob}, and stage~5 adds a sequence model
+with a longer memory. The project also tests whether ``the bitter lesson''
+\cite{sutton2019bitter}, that general methods leveraging computation and data eventually
+win over hand-engineered features, applies to very noisy and intermittently informative data.
+
+\section{Related work}
+Deep networks are known to extract predictive signals from order-book data
+\cite{sirignano2019universal,zhang2019deeplob,zhang2021multihorizon,kolm2023deep}.
+DeepLOB \cite{zhang2019deeplob} builds convolutional feature maps from the raw limit
+order book; stage~4 uses a similar design. Order flow is strongly persistent
+\cite{lillo2004long}, which motivates sequence models with long memory such as xLSTM
+\cite{beck2024xlstm}.
+
+\section{Dataset}
+We use a single stock, GOOGL, so that the models can be compared. Days were selected to
+cover a mix of market regimes, so that the normalization statistics computed on the training
+days are representative. Each day covers the first 30~minutes of the regular session, which
+opens at 9:30~am. The data are subsampled on events, not on a clock: a row is emitted when
+the price has moved by more than a threshold \cite{lopezdeprado2018advances}.
+
+\paragraph{Dataset 1 (stages 1 to 3).} Time series of precomputed microstructure indicators
+(``alphas'') provided by Deepr Inc. About 350 indicators are computed from the Nasdaq message
+feed. They describe liquidity, order flow (creations, cancellations and executions) and the
+rate of large orders, for the traded stock and for stock indices. The dataset has 2{,}300 to
+9{,}400 rows per day. We use 15 training, 2 validation and 2 test days, split in time order,
+that is 53{,}810, 5{,}497 and 5{,}599 labelled events.
+
+\paragraph{Dataset 2 (stages 4 and 5).} The larger models have more parameters and need more
+days to avoid overfitting: 110 training, 4 validation and 4 test days, that is 640{,}912,
+10{,}124 and 11{,}122 labelled events.
+
+The validation and test sets are small on purpose: in live use, a model is transferred or
+retrained on the latest data. Appendix~\ref{app:data} gives statistics on Dataset 1;
+Dataset 2 is similar.
+
+\paragraph{Normalization.}
+Microstructure indicators have very heavy tails. Each indicator or raw value $x$ is first scaled by a
+\emph{conditional inter-quantile range} rule. On each training day we compute the 10th
+and 90th percentiles $q_{10}, q_{90}$ used for normalization. An indicator is also centred
+only when its median is away from zero, so that signed indicators keep their zero. The
+tails are then compressed by a symmetric logarithm \cite{webber2013bisymmetric,hafner2023mastering}
+applied beyond a threshold $\theta$, instead of a cap, which would lose the amplitude beyond it:
+\begin{equation}
+  f(\tilde{x}) = \tilde{x} \ \ \text{if } |\tilde{x}| \le \theta, \qquad
+  f(\tilde{x}) = \mathrm{sign}(\tilde{x})\,\big(\theta + \ln(1 + |\tilde{x}| - \theta)\big)
+  \ \ \text{otherwise.}
+\end{equation}
+
+\paragraph{Labels.}
+An example is one day, a sequence $(x_1, \dots, x_T)$ with $x_t \in \mathbb{R}^{316}$.
+With the mid price $p_t$ and the return in basis points
+$r_t = 10^4 (\ln p_{t+1} - \ln p_t)$, the target is the discounted sum of future returns
+\cite{sutton2018reinforcement}, $G_t = \sum_{k \ge 0} \gamma^{k} r_{t+k}$, summed to the
+end of the sequence. The discount $\gamma$ sets the horizon, and one target per $\gamma$
+gives the multi-horizon setting; the three values of $\gamma$ give half-lives of 50, 100 and 300
+events. The label is \emph{down} if $G_t < -\tau$, \emph{up} if $G_t \ge \tau$ and
+\emph{flat} otherwise, with $\tau = 1$, $1.22$ and $1.73$ basis points for the three horizons.
+The threshold grows with the horizon because the variance of the return grows with time
+(linearly if the price follows a geometric Brownian motion). Events in the last five minutes are
+dropped, as too little future remains. Discounted sums are used to smooth returns over a
+short period, as single returns are too noisy (microstructure noise), and also to indicate
+market trends.
+
+\section{Methods}
+\paragraph{Overview.}
+Figure~\ref{fig:model} (Appendix~\ref{app:xlstm}) shows our most complete model; the stages
+below describe its parts.
+The order book is encoded by four CNN branches, a paired and an interleave variant for the
+tick levels and the same two for the basis-point levels, and the execution, price and time
+features each have an MLP branch. The branch outputs are concatenated and modulated by FiLM,
+driven by a regime branch. An xLSTM stack of five residual blocks with three heads each
+models the sequence of events, and a classification head predicts down, flat or up.
+
+\paragraph{Baseline and diamond shape.}
+The baseline is an MLP applied to each event independently:
+$350 \rightarrow 233 \rightarrow 155 \rightarrow 104$ units with layer
+normalization \cite{ba2016layer} and ReLU, then a head $52 \rightarrow 26 \rightarrow 3$.
+Because the data are very noisy, all our designs narrow towards the head: the bottleneck
+keeps only the information useful for the prediction. With branches the shape is a diamond: the branches
+compress, a wider shared layer mixes them. The loss is the cross-entropy averaged over the
+labelled events. Time of day is encoded as $\tau = (t - t_{\text{open}})/(t_{\text{close}} - t_{\text{open}}) \in [0,1]$,
+with $t_{\text{open}}=$ 09{:}30 and $t_{\text{close}}=$ 16{:}00, and fed to the model as the pair
+$\big(\sin 2\pi\tau,\ \cos 2\pi\tau\big)$. The pair gives a smooth, bounded encoding that is unique
+at every time within the session and needs no normalization.
+
+\paragraph{Stage 1: branches.}
+The indicators are split by name into groups $\mathcal{G}_1, \dots, \mathcal{G}_K$ that
+each hold one kind of information (order creation, cancellation and execution; price
+levels; liquidity; liquidity relative to flow; risk; regime; returns). Each group has its
+own sub-network, a branch, and the outputs are concatenated and passed to shared layers:
+\begin{equation}
+  h^{(k)}_t = f_k\big(x_t[\mathcal{G}_k]\big), \qquad
+  z_t = \big[h^{(1)}_t; \dots; h^{(K)}_t\big], \qquad
+  e_t = g(z_t), \qquad \hat{y}_t = \mathrm{head}(e_t).
+\end{equation}
+Branch $k$ has $\lceil \alpha_k |\mathcal{G}_k| \rceil$ units with $\alpha_k \le 1$, so it
+compresses its correlated inputs before they are mixed with the others.
+Indicators of the same group are strongly correlated, their dimensions can be
+redundant: encoding them together lets the branch average out their noise into a few
+robust features, and prevents them from dominating the shared layers through sheer input count.
+Each branch output is layer-normalized \cite{ba2016layer} before the concatenation. The
+branches see indicators of different scales; layer normalization prevents the largest branch
+from dominating the shared layers and improves the gradient flow.
+
+\paragraph{Stage 2: sequence model.}
+The block types are chosen in the configuration, without code changes. A branch $f_k$ is a
+fully connected layer or a recurrent one, LSTM or GRU; the shared network $g$ is a stack of LSTM or GRU layers followed by an optional stack of fully connected
+layers. The same code therefore gives a feed-forward model, recurrent branches, a shared
+recurrent layer, or both. Many configurations were tested.
+
+\paragraph{Stage 3: regime modulator.}
+Information is not incorporated into prices in the same way in all markets (liquid,
+trending, fast, etc.). To let the network adapt to market conditions we use feature-wise linear
+modulation (FiLM) \cite{perez2018film}. The regime branch, fed with time of day, message
+rate and price range, outputs a signal $c_t$ that scales and shifts every unit of the
+normalized branch outputs:
+\begin{equation}
+  z'_t = \gamma(c_t) \odot \mathrm{LN}(z_t) + \beta(c_t), \qquad
+  \gamma(c) = \tfrac{1}{2}\big(1 + \tanh(W_\gamma c + b_\gamma)\big), \quad
+  \beta(c) = \tanh(W_\beta c + b_\beta).
+\end{equation}
+$W_\gamma$ and $W_\beta$ start at zero, so the modulation is initially the same in all
+regimes, and it can be frozen during a warm-up. A variant modulates the raw inputs.
+
+\paragraph{Stage 4: CNN encoder of the order book.}
+We encode the order book by convolution blocks inspired by \cite{zhang2019deeplob}. At
+each event the book is a grid $B_t \in \mathbb{R}^{S \times L \times F}$ with $S = 2$
+sides (bid, ask), $L$ price levels and $F$ features per level: $F=4$ (created, cancelled and
+resting volume, and the distance of the level to the mid price), or $F = 6$ with two features
+from modification orders, each modification being split into a cancellation and a creation.
+The book is segmented in two ways:
+\begin{itemize}
+  \item \emph{tick levels} ($L = 20$): one level per tick from the top of the book (TOB, the
+        best bid or offer). They capture the order dynamics close to the TOB (queue priority,
+        the refill and depletion of the best queues), which are specific to each stock and
+        depend on its price.
+  \item \emph{basis-point levels} ($L = 50$): volumes aggregated in buckets of fixed
+        width in basis points from the mid price. Stocks with different prices then have the same
+        representation, so the same filters apply across stocks.
+\end{itemize}
+Each grid is processed by two CNN variants, which gives four CNN blocks in parallel. Each block
+applies three convolutions without padding. The first one, of kernel $(1, F)$ and $C$ channels, mixes
+the features of a level. In the \emph{interleave} variant, the sides become alternating rows
+$(\text{bid}_0, \text{ask}_0, \text{bid}_1, \dots)$; a $(2, 1)$ kernel with stride 2 then
+merges the bid and the ask of each level, and an $(L, 1)$ kernel summarizes the depth. In the \emph{paired} variant, the two sides are the input channels, so
+the first convolution already compares bid and ask at the same level. A $(2, 1)$ kernel with
+stride 2 then merges adjacent pairs of levels, and a final kernel covers the remaining
+$\lceil L/2 \rceil$ rows:
+\begin{equation}
+  u^{(m)}_t = \mathrm{act}\Big(\mathrm{LN}\big(\mathrm{conv}_3 \circ \mathrm{act} \circ
+  \mathrm{conv}_2 \circ \mathrm{act} \circ \mathrm{conv}_1 (B^{(m)}_t)\big)\Big)
+  \in \mathbb{R}^{C}.
+\end{equation}
+The four outputs $u^{(m)}_t$ are treated as extra branches, next to the MLP branches for the
+price, execution and time features, and are concatenated with them in $z_t$.
+Unlike DeepLOB \cite{zhang2019deeplob}, we do not add temporal convolutions (an inception
+module) after the CNN: the sequence model already processes time, there is little to gain
+from processing it twice over such short horizons (about 100 events), and we expect the
+attention-like memory of the xLSTM to be more powerful.
+
+\paragraph{Stage 5: long-memory sequence model (xLSTM).}
+The LSTM and the GRU have a short effective memory. Their state is a vector of fixed size, and
+the contribution of an event $s$ to the state at time $t$ is multiplied by the product of
+forget gates $\prod_{j=s+1}^{t} f_j$ with $f_j \in (0,1)$, so it decays exponentially;
+in practice they use the last few hundred events at most. Long memory is needed in
+microstructure for several reasons. Order flow is
+long-range correlated \cite{lillo2004long}, because large orders are split into many child
+orders executed over minutes or hours. Liquidity taken from the book can refill
+slowly. Price levels where large orders rested earlier in the session keep attracting
+or repelling the price. The imbalance of the open and volatility clustering affect the
+rest of the session. The model should therefore relate the current event to the
+events thousands of steps before.
+
+We replace the shared recurrent layers by xLSTM \cite{beck2024xlstm}, a stack of 5 residual
+blocks: one sLSTM block (scalar memory with exponential gates) and four mLSTM blocks. Each
+mLSTM head stores key--value associations in a \emph{matrix} memory
+$C_t \in \mathbb{R}^{d \times d}$, written as $C_t = f_t\, C_{t-1} + i_t\, v_t k_t^{\top}$ and
+read with a query $q_t$. Appendix~\ref{app:xlstm} gives the equations and the design of the
+blocks. Two properties give a longer memory. (i) The memory has $d^2$ entries instead of
+$d$, so new events are written into new key directions without erasing the old ones, and a
+query retrieves the value stored under a matching key, like attention over the past at a
+constant cost per step. (ii) There is no hidden-to-hidden connection in the mLSTM, so the
+recurrence is linear in $C_t$ and can be computed in parallel over chunks. This makes
+training on sub-sequences of more than 1{,}024 events affordable. After fine tuning, 
+we used 3 heads, a projector factor of 2 and a query, key or value projection factor equal to 3.
+
+\paragraph{Training.}
+Each day is one sequence of
+events in time order, cut into consecutive chunks. A batch has two dimensions: the number
+of days, one per row, and the chunk length, the number of consecutive events taken from
+each of these days. Both are hyperparameters, and we tuned them: chunk
+lengths from 252 to 2{,}052 events and from 4 to 16 days per batch. The chunks are padded to the
+same length, with a mask on the padding if a sequential model is used. One optimizer step
+is applied per chunk. With recurrent blocks this is truncated backpropagation through time
+\cite{williams1990efficient}: the state is carried between chunks but detached, and the
+first 100 events of a day are masked while it warms up. With feed-forward blocks a chunk
+is simply a batch of independent events. We use AdamW \cite{loshchilov2019decoupled} with
+weight decay $\lambda = 0.1$ (each step
+shrinks the weights by $\eta \lambda$, with $\eta$ the learning rate), and
+clip the gradient norm at~1. The learning rate is reduced on a plateau of the validation
+accuracy: when the accuracy has not improved by more than 1 point for 20 epochs, the
+learning rate is halved, with a cooldown of 20 epochs after each reduction and a floor
+of $10^{-6}$. The models were trained on Oracle Cloud Infrastructure with eight NVIDIA H100
+GPUs, and the runs were tracked with Weights \& Biases.
+
+\section{Experiments and Results}
+The metrics are the accuracy and the F1 score over the three classes.
+Table~\ref{tab:results} gives them on the validation and test days, at the epoch chosen on
+the validation days. About 50 experiments over the design and the hyperparameters of each
+stage led to these results.
+
+\begin{table}[h]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{4.0cm}rrcrr}
+    \toprule
+    Model & Design (unit types and sizes) & Dataset & LR & \shortstack{Batch\\(days, chunk)} & \shortstack{Acc.\ (\%)\\Val | Test} & \shortstack{F1\\Val | Test} \\
+    \midrule
+    Baseline
+      & MLP on each event: MLP $350 \rightarrow 233 \rightarrow 155 \rightarrow 104$,
+        layer norm, ReLU; head MLP $52 \rightarrow 26 \rightarrow 3$
+      & 1 & $10^{-4}$ & (15, 512) & 51.3 | 51.1 & 51.3 | 51.2 \\
+    \midrule
+    Stage 1, branches
+      & MLP branches, one per indicator group, same shared MLP layers
+      & 1 & $10^{-6}$ & (15, 256) & 55.3 | 54.7 & 53.3 | 53.2 \\
+    \midrule
+    Stage 2, LSTM branches, LSTM and MLP backbone
+      & LSTM branches $\rightarrow 233 \rightarrow 155 \rightarrow 104$, layer norm, ReLU; head MLP $52 \rightarrow 26 \rightarrow 3$
+      & 1 & $10^{-6}$ & (4, 256) & 57.3 | 55.3 & 55.4 | 55.2 \\
+    \midrule
+    Stage 2, MLP branches, LSTM backbone
+      & MLP branches $\rightarrow 233\ \text{LSTM} \rightarrow 155 \rightarrow 104$, layer norm, ReLU; head MLP $52 \rightarrow 26 \rightarrow 3$
+      & 1 & $10^{-6}$ & (4, 256) & 55.3 | 54.7 & 53.3 | 53.2 \\
+    \midrule
+    Stage 3, MLP branches, LSTM backbone, regime modulation
+      & LSTM branches $\rightarrow \text{FiLM} \rightarrow 233 \rightarrow 155 \rightarrow 104$, layer norm, ReLU; head MLP $52 \rightarrow 26 \rightarrow 3$
+      & 1 & $10^{-6}$ & (8, 512) & 60.3 | 59.7 & 58.3 | 57.2 \\
+    \midrule
+    Stage 4, CNN LOB encoder, regime modulation, LSTM and MLP backbone
+      & branches $\rightarrow \text{FiLM} \rightarrow 512\ \text{LSTM} \rightarrow 512 \rightarrow 252 \rightarrow \dots$ (8 layers, layer norm)
+      & 2 & $10^{-6}$ & (16, 512) & 65.3 | 63.2 & 61.3 | 60.5 \\
+    \midrule
+    Stage 5, CNN LOB encoder, regime modulation, xLSTM and MLP backbone
+      & xLSTM with 5 blocks, 3 heads, up-projection $\times 2$
+      & 2 & $10^{-6}$ & (16, 512) & 69.8 | 69.7 & 68.1 | 68.9 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Best runs for GOOGL. Accuracy and F1 score on the validation and test days, at the
+    epoch with the best validation accuracy. LR is the learning rate; Batch is the batch size
+    as (number of days, chunk length in events).}
+  \label{tab:results}
+\end{table}
+
+A very small learning rate, $10^{-6}$, gave the best results. The baseline was beaten at every
+stage, but tuning played an important role, as the first results of each stage were worse.
+Branches per indicator type were the hardest to tune; the CNN order-book encoder made this
+easier, as its inputs are simpler to group.
+
+\section{Conclusion, Future Work and Code}
+Increasing the complexity of the model and the size of the data proved more powerful than
+feature engineering, despite the noise and the low information content of the data, in line
+with the bitter lesson. The combination of different types of features, an order-book encoder
+and a long-range sequence model gave the best results. Generalization now has to be shown on
+more stocks and more test days.
+
+Code is available at \url{https://github.com/fran-laurent/ml_predictor}.
+
+\section{AI Disclosure}
+I used Claude Code to design the branch map and to guide me through the implementation of
+the pipeline.
+
+\section*{References}
+% The list below is generated by BibTeX from references.bib; run
+% "latexmk -pdf main.tex" (or pdflatex, bibtex, pdflatex, pdflatex).
+\renewcommand{\bibsection}{}   % the "References" heading is already typeset above
+\medskip
+{\small
+\bibliographystyle{plainnat}
+\bibliography{references}
+}
+
+\appendix
+\section{Data}
+\label{app:data}
+\paragraph{Source and format.}
+The data come from Deepr Inc. and are computed from Nasdaq messages for GOOGL.
+\paragraph{Splits.}
+Table~\ref{tab:splits_new} gives the size and class balance of each split, and
+Table~\ref{tab:days_new} the same per day, for the label used in this report
+($\gamma = 0.98623$, $\tau = 1$ basis point). The \emph{flat} class is the smallest, about
+10\% of the events, and the balance between \emph{down} and \emph{up} changes from day to
+day.
+
+\begin{table}[h]
+  \centering
+  \small
+  \begin{tabular}{lrrrrrr}
+    \toprule
+    Split & Days & Rows & Labelled rows & Down (\%) & Flat (\%) & Up (\%) \\
+    \midrule
+    Train      & 11 & 267,059 & 226,195 & 37.0 & 24.9 & 38.1 \\
+    Validation &  2 &  34,404 &  30,162 & 40.4 & 23.6 & 36.0 \\
+    Test       &  2 &  32,294 &  29,236 & 37.4 & 24.0 & 38.6 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Size and class balance of the splits, Dataset 1.}
+  \label{tab:splits_new}
+\end{table}
+
+\begin{table}[h]
+  \centering
+  \small
+  \begin{tabular}{llrrrrr}
+    \toprule
+    Date & Split & Rows & Labelled rows & Down (\%) & Flat (\%) & Up (\%) \\
+    \midrule
+    2025-12-24 & train & 14,629 & 13,229 & 34.9 & 27.4 & 37.6 \\
+    2026-02-13 & train & 55,583 & 45,017 & 38.0 & 23.8 & 38.3 \\
+    2026-03-03 & train & 39,672 & 35,014 & 36.9 & 23.1 & 39.9 \\
+    2026-04-02 & train & 28,915 & 23,922 & 29.8 & 34.1 & 36.1 \\
+    2026-06-17 & train & 19,195 & 16,472 & 44.7 & 24.0 & 31.3 \\
+    2026-06-25 & train & 36,989 & 30,074 & 39.5 & 19.9 & 40.6 \\
+    2026-08-31 & train & 15,454 & 13,327 & 38.1 & 27.2 & 34.6 \\
+    2026-09-01 & train & 14,933 & 13,443 & 32.7 & 27.8 & 39.5 \\
+    2026-09-02 & train & 12,867 & 11,036 & 34.4 & 22.7 & 43.0 \\
+    2026-09-03 & train & 16,451 & 14,793 & 36.6 & 24.2 & 39.1 \\
+    2026-09-04 & train & 12,371 &  9,868 & 41.1 & 24.0 & 34.9 \\
+    2026-09-08 & validation & 14,345 & 12,448 & 42.7 & 22.1 & 35.2 \\
+    2026-09-09 & validation & 20,059 & 17,714 & 38.8 & 24.6 & 36.6 \\
+    2026-09-10 & test & 14,020 & 12,489 & 37.4 & 26.3 & 36.3 \\
+    2026-09-11 & test & 18,274 & 16,747 & 37.5 & 22.2 & 40.3 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Size and class balance of each day, Dataset 1.}
+  \label{tab:days_new}
+\end{table}
+
+\section{xLSTM}
+\label{app:xlstm}
+\begin{figure}[h]
+  \centering
+  \figorplaceholder{\linewidth}{model_design.pdf}
+  \caption{Design of the most complete model. LN: layer normalization of each branch output.
+    The xLSTM state is carried from one sub-sequence to the next and reset each day.}
+  \label{fig:model}
+\end{figure}
+
+This appendix explains what xLSTM \cite{beck2024xlstm} changes compared with an LSTM, and why
+it suits event-level order-book data. We use the notation of \cite{beck2024xlstm}; $\sigma$
+is the logistic sigmoid.
+
+\paragraph{Why the LSTM forgets.}
+The LSTM cell is updated as $c_t = f_t \odot c_{t-1} + i_t \odot z_t$, with gates
+$f_t, i_t \in (0,1)$. Unrolling the recursion gives
+\begin{equation}
+  c_t = \sum_{s \le t} \Big(\prod_{j=s+1}^{t} f_j\Big) \odot i_s \odot z_s ,
+\end{equation}
+so the weight of an event decays geometrically with the number of events that follow it.
+Keeping it longer
+needs $f \to 1$, but then every new event is added on top of the same few numbers, and a
+strong new event cannot replace a stale one quickly. The gradient decays in the same way.
+xLSTM addresses both problems with two cells: the mLSTM, with a matrix memory, and the
+sLSTM, with a vector memory and exponential gates.
+
+\paragraph{mLSTM: a matrix memory.}
+Each head computes a query, a key and a value from the input $x_t$, and scalar input and
+forget gates from the same input:
+\begin{align}
+  q_t &= W_q x_t, \qquad k_t = \tfrac{1}{\sqrt{d}}\, W_k x_t, \qquad v_t = W_v x_t,
+  \qquad i_t = \exp(\tilde{\imath}_t), \qquad f_t = \sigma(\tilde{f}_t), \\
+  C_t &= f_t\, C_{t-1} + i_t\, v_t k_t^{\top}, \qquad
+  n_t = f_t\, n_{t-1} + i_t\, k_t, \qquad
+  h_t = o_t \odot \frac{C_t\, q_t}{\max\big(|n_t^{\top} q_t|,\, 1\big)} .
+\end{align}
+Unrolled, $h_t$ is a weighted average of the past values $v_s$, with weights given by the
+match $k_s^{\top} q_t$ times a learned decay: this is causal linear attention, but the past
+is summarized in the fixed-size matrix $C_t$, so a step costs the same whatever the length
+of the session. With nearly orthogonal keys, a $d \times d$ matrix holds up to about $d$
+separate associations per head, where an LSTM vector of size $d$ holds one mixture. New
+events are written along new key directions without erasing the old ones, and the query
+retrieves an earlier situation of the book that matches the current one. The normalizer
+$n_t$ turns the read-out into an average, and its lower bound keeps the output small, not
+amplified, when nothing in memory matches.
+
+\paragraph{Exponential gate.}
+The input gate is exponential rather than sigmoid. To avoid overflow, the gates are kept
+in log space with a running maximum $m_t = \max(\ln f_t + m_{t-1},\ \tilde{\imath}_t)$,
+which rescales the memory without changing $h_t$. When an event has a large
+$\tilde{\imath}_t$, it gets full weight and the whole past is scaled down: the event takes
+over the memory. A large trade or a sweep of several book levels can thus replace a stale
+view of the book at once, instead of being added slowly on top of it.
+
+\paragraph{Parallel training.}
+The mLSTM gates depend on $x_t$ only, not on $h_{t-1}$, so the recurrence is linear and can
+be computed by chunks: inside a chunk the outputs are computed at once, as in masked
+attention, and only $(C_t, n_t, m_t)$ is passed between chunks. Long sub-sequences of events
+then need few sequential steps, where an LSTM needs one per event. The final state must not
+include padded steps, so the sub-sequence length is a multiple of the chunk length.
+
+\paragraph{sLSTM: tracking a state.}
+The sLSTM keeps a vector memory with the same exponential input gate, but its gates also
+read the previous output: $(\tilde{z}_t, \tilde{\imath}_t, \tilde{f}_t, \tilde{o}_t) =
+W x_t + R\, h_{t-1} + b$, with $c_t = f_t \odot c_{t-1} + i_t \odot z_t$ and
+$h_t = o_t \odot c_t / n_t$. This recurrence lets it track a state, such as a market regime
+that holds until an event revises it, which the linear mLSTM cannot do; the price is that it
+runs step by step. We therefore use mostly mLSTM blocks and few sLSTM blocks.
+
+\paragraph{Blocks and residual stream.}
+The stack is a sequence of residual blocks, as in a transformer. Each event is represented
+by a vector of fixed width that runs through the whole stack: the \emph{residual stream}.
+A block does not replace this vector; it reads it, computes an update, and adds the update
+back, $x_t \leftarrow x_t + \mathrm{block}(x_t)$. Each block therefore refines the
+representation built by the previous ones, and the identity path lets the gradient reach the
+first blocks without vanishing. Inside a block the computation may use another width, and
+the result is projected back to the width of the stream before it is added. An mLSTM block projects its
+input up to a wider space before the cell, which enlarges the matrix memory, and applies a
+short causal convolution so that a key describes a short pattern of events rather than a
+single event (Figure~\ref{fig:xlstm-block}). The query, key and value projections act on this
+wide space, so dense matrices would be costly. They are block-diagonal instead: the features
+are split into groups of $b$, and each group is projected by its own $b \times b$ matrix,
+without mixing with the other groups (Figure~\ref{fig:qkv-blocksize}). A small $b$ gives few
+parameters and only local transforms; mixing across features is left to the up- and
+down-projections, the convolution and the memory. An sLSTM block applies the cell first, then
+a gated feed-forward network.
+
+\begin{figure}[h]
+  \centering
+  \figorplaceholder{0.75\linewidth}{xlstm_block.pdf}
+  \caption{An mLSTM residual block. The block reads the residual stream $x_t$, projects it up
+    to two streams of width $pD$, computes the memory update from the first one and gates it
+    with the second, projects back to width $D$, and adds the result to the stream.}
+  \label{fig:xlstm-block}
+\end{figure}
+
+\begin{figure}[h]
+  \centering
+  \figorplaceholder{\linewidth}{qkv_blocksize.pdf}
+  \caption{A query, key or value projection matrix for three block sizes $b$
+    (\texttt{qkv\_proj\_blocksize}). Coloured entries are learned, white entries are zero.
+    A larger $b$ lets each output feature depend on more input features, at the cost of more
+    parameters; $b = pD$ is a dense matrix.}
+  \label{fig:qkv-blocksize}
+\end{figure}
+
+\paragraph{Training with a carried state.}
+The state of every block is carried from one sub-sequence to the next, detached, and reset
+at the start of each day (truncated backpropagation through time). The forward pass can
+therefore use information from the start of the session, but the gradient reaches back only
+one sub-sequence: the model learns to write what is useful over shorter ranges and relies on
+it to remain useful over longer ones.
+
+\clearpage
+\section{Note: licence and confidentiality}
+\label{app:licence}
+The code and the methodology of this project are proprietary to Francois Laurent, who
+owns them exclusively. They may be used only within the CS230 project at Stanford
+University, including grading and review by the teaching staff. Any other use of the
+code, in whole or in part, is prohibited. The methodology covers the modelling approach,
+the data processing and feature engineering, the training procedure and the evaluation
+design. It is confidential and may not be communicated outside the CS230 project without
+the author's prior written consent.
+
+\end{document}

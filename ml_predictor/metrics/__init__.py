@@ -35,7 +35,7 @@ class EvaluationMetricsCalculator:
             fn_args = deepcopy(cfg)
             fn_args.pop("column_regex")
             metric_fn = partial(metric_fn, **fn_args, column_names=column_names, column_idx=column_idx)
-            self._metric_fn_list.append(metric_fn)
+            self._metric_fn_list.append((metric_name, metric_fn))
 
     def _get_metric_fn(self, metric_name: str) -> Callable[[torch.Tensor, torch.Tensor], dict]:
         match metric_name:
@@ -63,10 +63,19 @@ class EvaluationMetricsCalculator:
             y_true (torch.Tensor): Ground truth values in decimal format, shape (batch_size, seq_len, num_targets)
             target_names (List[str]): List of target names corresponding to the last dimension of y_pred and y_true
         Returns:
-            dict: Dictionary of computed metrics, with keys as 'metric_name_target_idx'
+            dict: Dictionary of computed metrics, with keys as 'metric_name_target_idx',
+                plus '<metric>_mean' (unweighted mean over the matched targets, e.g. the
+                prediction horizons) for every metric that matched at least one target.
         """
         metrics = {}
-        for metric_fn in self._metric_fn_list:
-            metrics.update(metric_fn(y_pred=y_pred, y_true=y_true))
+        for metric_name, metric_fn in self._metric_fn_list:
+            per_target = metric_fn(y_pred=y_pred, y_true=y_true)
+            metrics.update(per_target)
+            if per_target:  # also with a single target, so metric_to_optimize can always use '_mean'
+                # e.g. compute_classification_hit_ratio -> classification_hit_ratio_mean
+                mean_key = f"{metric_name.removeprefix('compute_')}_mean"
+                metrics[mean_key] = torch.stack(
+                    [torch.as_tensor(v, dtype=torch.float32) for v in per_target.values()]
+                ).mean()
 
         return metrics 

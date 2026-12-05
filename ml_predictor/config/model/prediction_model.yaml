@@ -1,6 +1,6 @@
 loss_fn_cfg:
     type: ${data.target_calculator_cfg.type} # 'classification' or 'regression'
-    warm_up_steps: 100 # set it to zero to disable it
+    warm_up_steps: 100 # 100 for rnns # set it to zero to disable it
     classification: 
         fn_name: cross_entropy
         entropy_threshold_scheduler: 

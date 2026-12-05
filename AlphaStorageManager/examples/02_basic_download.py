@@ -26,7 +26,7 @@ To run this example:
 Note:
 - S3 layout uses tag folders by design: <tag>/<symbol>/<date>/...
 - AlphaDownloader example already downloads to a path that includes the tag.
-- MMGillyDataManager's local tag-folder flag (use_local_tag_folder=True) applies to its own APIs and is not used here.
+- AlphaDataManager's local tag-folder flag (use_local_tag_folder=True) applies to its own APIs and is not used here.
 
 """
 

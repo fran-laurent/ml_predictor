@@ -13,7 +13,7 @@
     - Streaming compression/decompression for upload and download (Stage 3.5): upload pipelining and streaming-from-body download, with method/config precedence.
 - YAML configuration support for all of the above, including bundling knobs in uploader section.
 - Documentation:
-  - Updated `docs/CONFIGURATION.md` and `docs/mmgilly_data_manager/mmgilly_data_manager_usage.md` with YAML examples, config precedence notes, and streaming usage.
+  - Updated `docs/CONFIGURATION.md` and `docs/alpha_data_manager/alpha_data_manager_usage.md` with YAML examples, config precedence notes, and streaming usage.
   - Clarified AND semantics and fallback for bundling thresholds.
   - Improved cross-references and clarity for config and performance knobs.
 
@@ -56,7 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.0.7] - 2025-09-15
 
 ### Added
-- Examples README section summarizing local directory layouts and the `use_local_tag_folder` default for `MMGillyDataManager` (see `examples/README.md`).
+- Examples README section summarizing local directory layouts and the `use_local_tag_folder` default for `AlphaDataManager` (see `examples/README.md`).
 
 ### Changed
 - Unified `S3ConfigManager.compare_cfg_against_file(...)` API:
@@ -65,19 +65,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - Default local path resolution: `base/symbol/tag/date/...`
     - Legacy local path resolution: `base/symbol/date/...` (when `use_local_tag_folder=False`).
   - Documentation updated with both default and legacy examples (see `docs/s3_config_manager_usage.md`).
-- `MMGillyDataManager` default local path behavior now includes the tag folder (i.e., `symbol/tag/date/...`) via `use_local_tag_folder=True` by default.
+- `AlphaDataManager` default local path behavior now includes the tag folder (i.e., `symbol/tag/date/...`) via `use_local_tag_folder=True` by default.
 - Updated example scripts to reflect the above behaviors and corrected local path guidance:
   - `examples/s3_config_manager/s3_config_manager_end_to_end_example.py`
-  - `examples/mmgilly_data_manager/example_upload/upload_example.py`
-  - `examples/mmgilly_data_manager/example_download/download_example.py`
+  - `examples/alpha_data_manager/example_upload/upload_example.py`
+  - `examples/alpha_data_manager/example_download/download_example.py`
   - `examples/01_basic_upload.py`, `examples/02_basic_download.py`, `examples/03_multi_flavor_upload.py`, `examples/04_specific_flavor_download.py`
 - Documentation refreshed for accuracy and clarity:
   - `docs/local_tag_folder_plan.md` aligned with unified compare method and default-ON behavior
-  - `docs/mmgilly_data_manager/mmgilly_data_manager_usage.md` and `docs/mmgilly_data_manager/mmgilly_data_manager_plan.md` corrected for path structure and parameter names
-  - `README.md` updated to mention the unified compare API and MMGilly local layout default
+  - `docs/alpha_data_manager/alpha_data_manager_usage.md` and `docs/alpha_data_manager/alpha_data_manager_plan.md` corrected for path structure and parameter names
+  - `README.md` updated to mention the unified compare API and AlphaDataManager local layout default
 
 ### Fixed
-- Removed invalid per-call `use_local_tag_folder` arguments from MMGilly example method calls; the flag is controlled via the manager constructor.
+- Removed invalid per-call `use_local_tag_folder` arguments from AlphaDataManager example method calls; the flag is controlled via the manager constructor.
 - Adjusted tests and examples to use `symbol/tag/date` local structure where applicable.
 - All tests passing post-update: full suite reports 340 passed.
 
@@ -99,7 +99,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Updated all S3ConfigManager-related documentation, usage guides, and examples to reflect new YAML/JSON flexibility and API changes.
-- Modularized and clarified `examples/README.md` documentation: all example scripts are grouped and described by module (core, MMGillyDataManager, S3ConfigManager), with improved heading hierarchy and instructions.
+- Modularized and clarified `examples/README.md` documentation: all example scripts are grouped and described by module (core, AlphaDataManager, S3ConfigManager), with improved heading hierarchy and instructions.
 - All internal example documentation sections (Purpose, Prerequisites, How to Run, etc.) are now consistently nested under their parent example headings for clarity.
 
 ### Fixed
@@ -161,7 +161,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Unified and clarified logic for stripping file extensions and compression suffixes when filtering by base name across upload, download, and delete operations.
-- Improved docstrings and usage documentation for all selective file operations in `MMGillyDataManager`.
+- Improved docstrings and usage documentation for all selective file operations in `AlphaDataManager`.
 
 ### Fixed
 - Test and documentation corrections for edge cases involving double-dot and similar file names in selective upload, download, and deletion scenarios.
@@ -169,7 +169,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.0.1] - 2025-08-05
 
 ### Added
-- New methods in `MMGillyDataManager` to list and delete files in a specific S3 folder (non-recursive), with filtering by file extension and compression flag.
+- New methods in `AlphaDataManager` to list and delete files in a specific S3 folder (non-recursive), with filtering by file extension and compression flag.
 - `list_s3_files_in_folder` now supports a `return_file_names` parameter to optionally return only file names instead of full S3 keys.
 
 ### Changed
@@ -186,13 +186,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.0.0] - 2025-07-25
 
 ### Added
-- New `MMGillyDataManager` class for generic file upload and download to S3 (default `.feather`, supports any extension).
-- Example scripts for uploading and downloading feather files using `MMGillyDataManager`:
-  - `examples/mmgilly_data_manager/example_upload/upload_example.py`
-  - `examples/mmgilly_data_manager/example_download/download_example.py`
-- Sample feather files and config for example usage in `sample_data_for_examples/mmgilly_data_manager/example_upload/` and `example_download/`.
-- Documentation and usage guide for MMGillyDataManager, including new plan and usage markdown files.
-- Unit tests for MMGillyDataManager covering upload and download logic, including config edge cases and file type support.
+- New `AlphaDataManager` class for generic file upload and download to S3 (default `.feather`, supports any extension).
+- Example scripts for uploading and downloading feather files using `AlphaDataManager`:
+  - `examples/alpha_data_manager/example_upload/upload_example.py`
+  - `examples/alpha_data_manager/example_download/download_example.py`
+- Sample feather files and config for example usage in `sample_data_for_examples/alpha_data_manager/example_upload/` and `example_download/`.
+- Documentation and usage guide for AlphaDataManager, including new plan and usage markdown files.
+- Unit tests for AlphaDataManager covering upload and download logic, including config edge cases and file type support.
 
 ### Changed
 - Example and config files refactored for clarity: all operational parameters (symbol, tag, date, local paths) are now hardcoded in example scripts, not in config.yaml.
@@ -207,8 +207,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nothing removed in this release.
 
 ### Fixed
-- Addressed edge cases in MMGillyDataManager upload/download for file overwrite, S3 key structure, and decompression.
-- All new and existing tests passing after integration of MMGillyDataManager workflow.
+- Addressed edge cases in AlphaDataManager upload/download for file overwrite, S3 key structure, and decompression.
+- All new and existing tests passing after integration of AlphaDataManager workflow.
 
 ### Security
 - No security issues addressed in this release.

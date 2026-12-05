@@ -73,8 +73,8 @@ def sl_train(cfg: DictConfig):
     )
     objective = trainer.train()
     
-    # encode alphas for rl agents
-    if cfg.alpha_encoder.enabled:
+    # encode alphas for downstream consumers
+    if cfg.encoded_feature_writer.enabled:
         encode_alpha(
             model=model,
             symbols=cfg.data.symbols, 
@@ -82,8 +82,8 @@ def sl_train(cfg: DictConfig):
             tag=cfg.data.tag,
             reduce_every_x_ms=cfg.data.reduce_every_x_ms, 
             subsampler_cfg=cfg.data.subsampler_cfg, 
-            chunk_size=cfg.alpha_encoder.chunk_size,
-            alpha_names_to_append=cfg.alpha_encoder.alpha_names_to_append,
+            chunk_size=cfg.encoded_feature_writer.chunk_size,
+            alpha_names_to_append=cfg.encoded_feature_writer.alpha_names_to_append,
             market_data_path=Path(cfg.data.market_data_path), 
             device=device
         )

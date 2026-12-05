@@ -1,6 +1,3 @@
-# Vendored from MMGilly @ 08265bff+M1/M2 — ml/encoder/normalization.py
-# Only local edit: imports rewritten to package-relative (from .x import y).
-# Re-sync: diff against that path in MMGilly, ignoring the import lines.
 """
 In-network normalization layers and a factory to build them by name.
 """

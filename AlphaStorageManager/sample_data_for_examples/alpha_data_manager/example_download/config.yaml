@@ -1,0 +1,10 @@
+# Example config for AlphaDataManager download
+s3_adapter:
+  bucket_name: "deepr-cheetah"
+  region_name: "us-east-1"
+  s3_path_prefix: "Alpha_Data/"
+
+downloader: {}
+
+logging:
+  level: "INFO"

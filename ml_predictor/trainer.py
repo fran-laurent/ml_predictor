@@ -45,6 +45,7 @@ class Trainer:
         self._model_output_folder = output_dir/model.unwrapped_model.__class__.__name__
         self._best_epoch = None
         self._metric_to_optimize = eval_metrics_cfg.metric_to_optimize
+        self._set_lr_scheduler(trainer_cfg.get("lr_scheduler"))
         self._eval_metrics_calculator = EvaluationMetricsCalculator(
             metrics_cfg=eval_metrics_cfg.metrics_cfg, 
             target_names=target_names
@@ -81,6 +82,70 @@ class Trainer:
             lr=optimizer_cfg.lr, 
             weight_decay=optimizer_cfg.weight_decay
         )
+
+    def _set_lr_scheduler(self, lr_scheduler_cfg: Optional[Dict[str, Any]]):
+        """Build the LR scheduler. It is stepped once per epoch on a validation
+        metric (see `_step_lr_scheduler`), not on the epoch count.
+
+        `lr_scheduler_cfg.metric: null` falls back to the checkpoint metric
+        (`eval_metrics.metric_to_optimize`), and `mode: null` to its direction.
+        """
+        self._lr_scheduler = None
+        if lr_scheduler_cfg is None or lr_scheduler_cfg.get("type") is None:
+            return
+
+        match lr_scheduler_cfg.type:
+            case "reduce_on_plateau":
+                metric = lr_scheduler_cfg.get("metric") or self._metric_to_optimize.name
+                mode = lr_scheduler_cfg.get("mode")
+                if mode is None:
+                    if metric != self._metric_to_optimize.name:
+                        raise ValueError(
+                            f"lr_scheduler.mode must be set (max | min) when lr_scheduler.metric "
+                            f"({metric}) differs from metric_to_optimize ({self._metric_to_optimize.name})"
+                        )
+                    mode = {"maximize": "max", "minimize": "min"}[self._metric_to_optimize.direction]
+                if mode not in ("max", "min"):
+                    raise ValueError(f"lr_scheduler.mode must be 'max' or 'min', got {mode!r}")
+
+                self._lr_scheduler_metric = metric
+                self._lr_scheduler = optim.lr_scheduler.ReduceLROnPlateau(
+                    self._optimizer,
+                    mode=mode,
+                    factor=lr_scheduler_cfg.factor,
+                    patience=lr_scheduler_cfg.patience,
+                    threshold=lr_scheduler_cfg.threshold,
+                    threshold_mode="abs",
+                    cooldown=lr_scheduler_cfg.cooldown,
+                    min_lr=lr_scheduler_cfg.min_lr,
+                )
+                logger.info(
+                    f"LR scheduler: ReduceLROnPlateau on validation '{metric}' (mode={mode}, "
+                    f"factor={lr_scheduler_cfg.factor}, patience={lr_scheduler_cfg.patience}, "
+                    f"threshold={lr_scheduler_cfg.threshold}, min_lr={lr_scheduler_cfg.min_lr})"
+                )
+            case _:
+                raise ValueError(f"Unknown lr_scheduler type: {lr_scheduler_cfg.type}")
+
+    @property
+    def _current_lr(self) -> float:
+        return self._optimizer.param_groups[0]["lr"]
+
+    def _step_lr_scheduler(self, avg_val_metrics: Dict[str, float]):
+        if self._lr_scheduler is None:
+            return
+        if self._lr_scheduler_metric not in avg_val_metrics:
+            raise KeyError(
+                f"lr_scheduler.metric '{self._lr_scheduler_metric}' is not a validation metric. "
+                f"Available: {sorted(avg_val_metrics)}"
+            )
+        lr_before = self._current_lr
+        self._lr_scheduler.step(float(avg_val_metrics[self._lr_scheduler_metric]))
+        if self._current_lr < lr_before:
+            logger.info(
+                f"Validation '{self._lr_scheduler_metric}' plateaued: "
+                f"lr {lr_before:.3g} -> {self._current_lr:.3g}"
+            )
 
     def _parse_trainer_cfg(
         self, 
@@ -186,6 +251,7 @@ class Trainer:
             "epoch": epoch,
             "eval_metrics_train/loss": avg_train_loss,
             "eval_metrics_validation/loss": avg_val_loss,
+            "lr": self._current_lr,
         }
         # Add training metrics
         for metric_name, value in avg_train_metrics.items():
@@ -254,11 +320,14 @@ class Trainer:
         
                 # Enhanced logging with all metrics
                 log_message = f"Epoch {epoch}: avg. train loss = {avg_train_loss:.4f}, "
-                log_message += f"avg. val loss = {avg_val_loss:.4f}."
+                log_message += f"avg. val loss = {avg_val_loss:.4f}, lr = {self._current_lr:.3g}."
                 logger.info(log_message)
 
                 if self._use_wandb:
+                    # logs the lr this epoch was trained with, before the scheduler updates it
                     self._log_to_wandb(epoch, avg_train_metrics, avg_val_metrics, avg_train_loss, avg_val_loss)
+
+                self._step_lr_scheduler(avg_val_metrics)
 
                 # Initialize CSV writers on first epoch (when we know metric names)
                 if self._is_hpo_run and not self._csv_initialized:

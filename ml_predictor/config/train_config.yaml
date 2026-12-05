@@ -1,9 +1,9 @@
 defaults:
   - data: default
-  - model: single_head_lstm
+  - model: single_head_branched
   - trainer: default
   - saved_model_analysis: ${data/target_calculator_cfg}
-  - alpha_encoder: default
+  - encoded_feature_writer: default
   - eval_metrics: ${data/target_calculator_cfg}
   - _self_
 

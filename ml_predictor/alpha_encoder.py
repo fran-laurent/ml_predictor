@@ -83,7 +83,7 @@ def encode_alpha(
                     encoded_alpha.index = alphas_to_append.index
                     encoded_alpha = pd.concat([encoded_alpha, alphas_to_append], axis=1)
                     data_handler.dump_encoded_alpha(
-                        encoded_alpha=encoded_alpha.reset_index(), # reset index so that rl pipeline can handle it
+                        encoded_alpha=encoded_alpha.reset_index(), # reset index so that downstream consumers can handle it
                         symbol=sample["symbol"],
                         date=sample["date"],
                         file_index=file_index
@@ -106,9 +106,9 @@ def _upload_encoded_alphas_to_s3(
     subsampler_cfg: dict,
     market_data_path: Path
 ):
-    mmgilly_data_downloader_cfg = load_app_config(Path(os.environ["PROJECT_ROOT"]) / "config/data/mmgilly_data_manager.yaml")
-    mmgilly_data_s3_adapter = S3StorageAdapter(config=mmgilly_data_downloader_cfg)
-    mmgilly_data_manager = MMGillyDataManager(storage_adapter=mmgilly_data_s3_adapter, config=mmgilly_data_downloader_cfg)
+    alpha_data_downloader_cfg = load_app_config(Path(os.environ["PROJECT_ROOT"]) / "config/data/s3_alpha_data_manager.yaml")
+    alpha_data_s3_adapter = S3StorageAdapter(config=alpha_data_downloader_cfg)
+    alpha_data_manager = MMGillyDataManager(storage_adapter=alpha_data_s3_adapter, config=alpha_data_downloader_cfg)
 
     if subsampler_cfg['type'] == "every_x_step":
         ms_step_size_int = subsampler_cfg['every_x_step']['ms_step_size']
@@ -118,7 +118,7 @@ def _upload_encoded_alphas_to_s3(
     else:
         raise ValueError(f"invalid subsampler type {subsampler_cfg['type']}.")
     
-    mmgilly_data_manager.upload_files(
+    alpha_data_manager.upload_files(
         symbol=symbol,
         tag=tag,
         date=date,
@@ -143,7 +143,7 @@ def _construct_encoded_alpha_array(y_pred, info):
     return encoded_alpha
 
 def cp_encoded_alpha(
-    rl_data_folder: Path,
+    data_folder: Path,
     symbols: List[str],
     data_split: Dict[str, List[str]],
     tag: str,
@@ -168,7 +168,7 @@ def cp_encoded_alpha(
             # copy encoded alpha
             src_alpha_folder = Path("market_data")/symbol/tag/date \
                 /f"reduce_every_{reduce_every_x_ms}ms"/subsampler_folder/"encoded_alpha"
-            tgt_alpha_folder = rl_data_folder/"market_data"/symbol/tag/date \
+            tgt_alpha_folder = data_folder/"market_data"/symbol/tag/date \
                 /f"reduce_every_{reduce_every_x_ms}ms"/subsampler_folder/"alphas"
 
             # remove old data
@@ -180,7 +180,7 @@ def cp_encoded_alpha(
             # copy prices
             src_price_folder = Path("market_data")/symbol/tag/date \
                 /f"reduce_every_{reduce_every_x_ms}ms"/subsampler_folder/"prices"
-            tgt_price_folder = rl_data_folder/"market_data"/symbol/tag/date \
+            tgt_price_folder = data_folder/"market_data"/symbol/tag/date \
                 /f"reduce_every_{reduce_every_x_ms}ms"/subsampler_folder/"prices"
 
             # remove old data
@@ -220,13 +220,13 @@ def main(data_path: Path): # wrapper function to pass parameters
             tag=cfg.data.tag,
             reduce_every_x_ms=cfg.data.reduce_every_x_ms, 
             subsampler_cfg=cfg.data.subsampler_cfg, 
-            chunk_size=cfg.alpha_encoder.chunk_size,
-            alpha_names_to_append=cfg.alpha_encoder.alpha_names_to_append,
+            chunk_size=cfg.encoded_feature_writer.chunk_size,
+            alpha_names_to_append=cfg.encoded_feature_writer.alpha_names_to_append,
             market_data_path=Path(cfg.data.market_data_path), 
             device=device
         )
         cp_encoded_alpha(
-            rl_data_folder=data_path,
+            data_folder=data_path,
             symbols=cfg.data.symbols,
             data_split=cfg.data.data_split,
             tag=cfg.data.tag,
@@ -240,14 +240,14 @@ def main(data_path: Path): # wrapper function to pass parameters
 if __name__ == "__main__":
     # first copy market data
     # input("Manually generate alphas first and then press any key to copy alphas...")
-    rl_pipeline_folder = Path.home() / "MMGilly/"
+    pipeline_folder = Path(os.environ["PIPELINE_ROOT"])
     # open the config file to get the symbols data path 
-    rl_common_cfg = yaml.safe_load(open(rl_pipeline_folder / "e2erunner/manifest/core_config/common.yaml"))
-    subsampler_cfg = rl_common_cfg["jobparameters"]["COMPUTE_SAVE_NORM_FACTORS"]["subsampler"]
-    reduce_every_x_ms = rl_common_cfg["jobparameters"]["REDUCE_DATA"]["every_ms"]
-    data_path = Path.home() / rl_common_cfg["paths"]["path"][1:]
-    symbols = rl_common_cfg["assets"]
-    tag = rl_common_cfg["AG_s3_tag"]
+    common_cfg = yaml.safe_load(open(pipeline_folder / "e2erunner/manifest/core_config/common.yaml"))
+    subsampler_cfg = common_cfg["jobparameters"]["COMPUTE_SAVE_NORM_FACTORS"]["subsampler"]
+    reduce_every_x_ms = common_cfg["jobparameters"]["REDUCE_DATA"]["every_ms"]
+    data_path = Path.home() / common_cfg["paths"]["path"][1:]
+    symbols = common_cfg["assets"]
+    tag = common_cfg["AG_s3_tag"]
     # copy market data
     cp_market_data(data_path, symbols, tag, reduce_every_x_ms, subsampler_cfg)
     main(data_path)

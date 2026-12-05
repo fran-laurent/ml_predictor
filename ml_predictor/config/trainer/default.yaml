@@ -1,18 +1,25 @@
-defaults:
-  - optimizer: adamw
-
 wandb:
-    project: Supervised_Feature_Learning
+    project: Predictor
     entity: null
     run_name_prefix: ${now:%Y-%m-%d}
     offline: false
 
-epochs: 500 # number of epochs
-metrics:
-    classification_hit_ratio:
-        entropy_ths: 1 # 0 to 1, set to 1 to disable
-    return_target_hit_ratio:
-        threshold: 0.05
-        scaling_factor: 10
+epochs: 1000 # number of epochs
 
-save_model_for_inference: false
+# AdamW optimizer
+optimizer:
+    lr: 1e-4 # starting lr (the lr_scheduler below only lowers it)
+    weight_decay: 1e-1 # AdamW each step shrinks the weights by lr × weight_decay
+
+# Learning-rate scheduler, stepped once per epoch on a VALIDATION metric
+# (not on the epoch count): when the metric has not improved by more than
+# `threshold` for `patience` epochs, lr <- max(lr * factor, min_lr).
+lr_scheduler:
+    type: reduce_on_plateau # reduce_on_plateau | null (constant lr)
+    metric: classification_accuracy_mean # any validation metric name; null = eval_metrics.metric_to_optimize
+    mode: max # max (accuracy, hit ratio) | min (loss); null = direction of metric_to_optimize
+    factor: 0.5 # lr multiplier on a plateau
+    patience: 20 # epochs without improvement before reducing
+    threshold: 0.01 # minimum absolute improvement that counts
+    cooldown: 20 # epochs to wait after a reduction before counting again
+    min_lr: 1.0e-6 # floor

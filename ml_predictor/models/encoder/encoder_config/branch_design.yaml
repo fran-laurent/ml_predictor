@@ -5,7 +5,7 @@
 # `normalize_input: true`, as the parameter-free input layer too).
 # One of: none | layer_norm | batch_norm | center.
 #   layer_norm — per-sample normalization over the branch's features (default choice)
-#   batch_norm — per-feature batch statistics; fragile under RL non-stationarity
+#   batch_norm — per-feature batch statistics; fragile under non-stationary inputs
 #   center     — parameter-free mean subtraction over features (RelativeAmplitudeNorm),
 #                keeps relative amplitude across the branch's features
 # Omitting the key means NO normalization for that branch; the global
@@ -28,14 +28,14 @@ designs:
     asset_groups: [["traded"], ["SPY", "QQQ"]]  # to add more group add a list element
     # compute_pairwise_diff: true
     # branch_size_factor: 0.15
-    branch_size_factor: 0.4 # 0.55
+    branch_size_factor: 0.45 # 0.55
     l2_factor: 1.0e-04
   - name: tail_branch
     prefixes: [power_]
     asset_groups: [["traded"], ["SPY", "QQQ"]]  # to add more group add a list element
     # compute_pairwise_diff: true
     # branch_size_factor: 0.15
-    branch_size_factor: 0.6 #0.55
+    branch_size_factor: 0.45 #0.55
     l2_factor: 1.0e-04
   
     normalization: layer_norm
@@ -45,9 +45,9 @@ designs:
     asset_groups: [["traded"], ["SPY", "QQQ", "SMH", "XLY", "XLC", "XLE"]]
     # compute_pairwise_diff: true
     # branch_size_factor: 0.2
-    branch_size_factor: 0.32 # 0.45
+    branch_size_factor: 0.5 # 0.45
     # normalize_input: true
-    l2_factor: 5.0e-04  # price-level features (vwap/mid/micro/support/resistance) are highly collinear
+    l2_factor: 5.0e-05  # price-level features (vwap/mid/micro/support/resistance) are highly collinear
     # normalization: layer_norm
   - name: regime_branch
     prefixes:
@@ -72,7 +72,7 @@ designs:
     # normalization: layer_norm
   - name: liq_branch
     prefixes: [liq, pr_to_tob, pr_diff, pr_fix_depth_to_tob, spread, blocker_return]
-    branch_size_factor: 0.4 # 0.55
+    branch_size_factor: 0.5 # 0.55
     # normalization: layer_norm
    # depth / price-to-top-of-book / spread features are highly collinear
   # - name: time_branch
@@ -92,6 +92,140 @@ designs:
   # - name: price_and_cc_g1
   #   branches: [avg_price_cc_branch_g1, cancel_create_branch_g1]
   #   branch_size_factor: 0.58 # sqrt(1/3)
+
+# No branching: a single branch takes every feature, so the encoder is a plain
+# network (one layer over all inputs, then the shared layers).
+- name: no_branch_design
+  indicator_definitions: []
+  branch_default_size_factor: 0.75
+  branches:
+  - name: all
+    prefixes: [""]      # empty prefix matches every feature
+    cross_asset: true   # one branch for all assets, not one per asset
+
+# Same as no_branch_design, except that the regime indicators are taken out of
+# the main branch and given their own regime branch (needed by FiLM).
+# The longest matching prefix wins, so the regime prefixes take priority over
+# the empty prefix of the main branch.
+- name: main_and_regime_design # 
+  indicator_definitions: []
+  branch_default_size_factor: 0.75
+  branches:
+  - name: main_branch
+    prefixes: [""]      # empty prefix: every feature the regime branch does not claim
+    cross_asset: true   # one branch for all assets, not one per asset
+  - name: regime_branch
+    prefixes:
+       - sin_1
+       - cos_1
+       - tape_flow_lit_count
+       - tape_flow_dark_count
+       - support_10m
+       - resistance_10m
+       - range
+       - symbol # legacy multi-asset: routes symbol_N one-hot into this branch (and into FiLM)
+    asset_groups: [["traded", "SPY", "QQQ"]] # "SMH", "XLY", "XLC"]]
+
+- name: short_memory_design
+  indicator_definitions: [short_memory]
+  branch_default_size_factor: 1
+  second_layer_branch_default_size_factor: 1
+  branches:
+  - name: tail_add_branch
+    prefixes: [add_count, add_rep, add_t] #substract_count, substract_rep, substract_t
+    asset_groups: [["traded"], ["SPY", "QQQ"]]  # to add more group add a list element
+    # compute_pairwise_diff: true
+    # branch_size_factor: 0.15
+    branch_size_factor: 0.55 # 0.55
+    normalization: layer_norm
+    normalize_input: true 
+    # l2_factor: 1.0e-04
+  - name: tail_subtract_branch
+    prefixes: [substract_count, substract_rep, substract_t] #
+    asset_groups: [["traded"], ["SPY", "QQQ"]]  # to add more group add a list element
+    # compute_pairwise_diff: true
+    # branch_size_factor: 0.15
+    branch_size_factor: 0.7 # 0.55
+    normalization: layer_norm
+    normalize_input: true 
+    # l2_factor: 1.0e-04
+  - name: exec_branch
+    prefixes: [lf_exec_t, lf_exec_count, tape_flow, tape_binary]
+    asset_groups: [["traded", "SPY", "QQQ"]]  # to add more group add a list element
+    # compute_pairwise_diff: true
+    # branch_size_factor: 0.15
+    branch_size_factor: 0.7 # 0.55
+    # l2_factor: 1.0e-04
+    normalization: layer_norm
+    normalize_input: true 
+  - name: create_branch
+    prefixes: [create_rep, cancel_t, create_t]
+    asset_groups: [["traded", "SPY", "QQQ"]]  # to add more group add a list element
+    # compute_pairwise_diff: true
+    # branch_size_factor: 0.15
+    branch_size_factor: 0.7 # 0.55
+    # l2_factor: 1.0e-04
+    normalization: layer_norm
+    normalize_input: true 
+  - name: cancel_branch
+    prefixes: [cancel_rep, cancel_count, create_count]
+    asset_groups: [["traded", "SPY", "QQQ"]]  # to add more group add a list element
+    # compute_pairwise_diff: true
+    # branch_size_factor: 0.15
+    branch_size_factor: 0.7 # 0.55
+    # l2_factor: 1.0e-04
+    normalization: layer_norm
+    normalize_input: true  # prepend a parameter-free input-norm layer to this branch's encoder (default: false)
+  - name: avg_price_cc_exec_branch
+    prefixes: [avg_price_count, avg_price_t, support, resistance, mid_l1 , micro, vwap, tape_vwap, price_tape ]
+    asset_groups: [["traded"], ["SPY", "QQQ", "SMH", "XLY", "XLC", "XLE"]]
+    # compute_pairwise_diff: true
+    # branch_size_factor: 0.2
+    branch_size_factor: 0.7
+    # l2_factor: 5.0e-05  # price-level features (vwap/mid/micro/support/resistance) are highly collinear
+    # normalization: layer_norm
+  # - name: regime_branch
+  #   prefixes:
+
+  #      - tape_all_flow_count
+  #      - flow_square_regime_count
+  #      - range
+  #      - symbol # legacy multi-asset: routes symbol_N one-hot into this branch (and into FiLM)
+  #   asset_groups: [["traded", "SPY", "QQQ"]] # "SMH", "XLY", "XLC"]]
+  #   # normalization: layer_norm
+  - name: regime_branch
+    prefixes:
+        - sin_1
+        - cos_1
+        - level
+        - spread
+        - tape_flow_lit_count
+        - tape_flow_dark_count
+        - support_10m
+        - resistance_10m
+        - flow_square
+        - range
+        - symbol # legacy multi-asset: routes symbol_N one-hot into this branch (and into FiLM)
+    asset_groups: [["traded", "SPY", "QQQ"]] # "SMH", "XLY", "XLC"]]
+  - name: liq_to_flow_branch
+    prefixes: [agg_flow, blocker_flow, blocker_bid, blocker_ask, create_to_book, cancel_to_book, exec_pr]
+    asset_groups: [["traded"], ["SPY", "QQQ"]]
+    branch_size_factor: 0.7 # 0.55
+    # normalization: layer_norm
+  - name: liq_branch
+    prefixes: [liq, pr_to_tob, pr_diff, pr_fix_depth_to_tob, spread, blocker_return]
+    branch_size_factor: 0.7 # 0.55
+    # normalization: layer_norm
+   # depth / price-to-top-of-book / spread features are highly collinear
+  # - name: time_branch
+  #   prefixes: []
+  - name: return_branch
+    prefixes: [returns]
+    cross_asset: true
+    branch_size_factor: 0.7 # 0.3
+    compute_pairwise_diff: true
+    pairwise_diff_mode: all  # "all" (default) | "traded_vs_rest"
+    # l2_factor: 5.0e-04  # cross-asset return pairwise-diffs are extremely collinear
 
 - name: main_short_design
   indicator_definitions: [main_short]
@@ -143,6 +277,85 @@ designs:
   - name: mid_price_branch
     prefixes: [mid_l1]
     cross_asset: true
+    normalization: layer_norm
+
+
+
+- name: raw
+  indicator_definitions: [raw_short_memory]
+  branch_default_size_factor: 1
+  second_layer_branch_default_size_factor: 1
+  branches:
+  # - name: bps_book_branch           # (2, 20, 4): 160 columns
+  #   prefixes: [create_bps, cancel_bps, liq_bps, price_bps]
+  #   asset_groups: [["traded"]]
+  #   branch_size_factor: 0.25
+  #   lob:
+  #     lob_layout:
+  #       features: [create_bps, cancel_bps, liq_bps, price_bps]
+  #       levels: 20
+  #       sides: [bid, ask]
+  - name: tick_book_branchI          # (2, 5, 4): 40 columns
+    prefixes: [create_tick, cancel_tick, liq_tick, price_ticks] #, create_rep, cancel_rep]
+    asset_groups: [["traded"]]
+    lob:
+      lob_layout:
+        features: [create_tick, cancel_tick, liq_tick, price_ticks] #, create_rep, cancel_rep]
+        levels: 19
+        sides: [bid, ask]
+      encoder:
+        type: cnn
+        mode: interleave      # interleave (config 1) | paired (config 2)
+        channels: 32 # = output of the CNN block
+        activation: gelu      # optional; omitted = the model's encoder_activation
+        normalization: layer_norm  # optional (none | layer_norm | center); brings the CNN output to the other branches' scale
+  - name: tick_book_branchP         # (2, 5, 4): 40 columns
+    prefixes: [create_tick, cancel_tick, liq_tick, price_ticks] #, create_rep, cancel_rep]
+    asset_groups: [["traded"]]
+    lob:
+      lob_layout:
+        features: [create_tick, cancel_tick, liq_tick, price_ticks] #, create_rep, cancel_rep]
+        levels: 19
+        sides: [bid, ask]
+      encoder:
+        type: cnn
+        mode: paired      # interleave (config 1) | paired (config 2)
+        channels: 32 # = output of the CNN block
+        activation: gelu      # optional; omitted = the model's encoder_activation
+        normalization: layer_norm  # optional (none | layer_norm | center); brings the CNN output to the other branches' scale
+  - name: exec_branch
+    prefixes: [lf_exec, tape_flow, tape_binary]
+    asset_groups: [["traded"], ["SPY", "QQQ"]]
+    branch_size_factor: 3
+    normalization: layer_norm
+  - name: price_branch
+    prefixes: [spread, micro, price_tape, mid_l1, support, resistance, returns]
+    asset_groups: [["traded"]]
+    branch_size_factor: 1
+    normalization: layer_norm
+  - name: price_branch_alt
+    prefixes: [spread, micro, price_tape, mid_l1, support, resistance, returns, level]
+    asset_groups: [["SPY", "QQQ"]]
+    branch_size_factor: 3
+    normalization: layer_norm
+  - name: time_branch
+    prefixes: [sin_1, cos_1]
+  - name: regime_branch
+    prefixes:
+       - mid_l1
+       - level
+       - tape_flow
+       - range
+       - symbol # legacy multi-asset: routes symbol_N one-hot into this branch (and into FiLM)
+    cross_asset: true
+    normalization: layer_norm
+  - name: return_branch
+    prefixes: [returns]
+    cross_asset: true
+    branch_size_factor: 0.5 # 0.3
+    compute_pairwise_diff: true
+    pairwise_diff_mode: all  # "all" (default) | "traded_vs_rest"
+    #l2_factor: 5.0e-04  # cross-asset return pairwise-diffs are extremely collinear
     normalization: layer_norm
 
 

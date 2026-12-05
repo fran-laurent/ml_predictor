@@ -1,6 +1,3 @@
-# Vendored from MMGilly @ 08265bff+M1/M2 — ml/encoder/rnn.py
-# Only local edit: imports rewritten to package-relative (from .x import y).
-# Re-sync: diff against that path in MMGilly, ignoring the import lines.
 """Recurrent encoders (LSTM / GRU).
 
 Two concrete encoders, :class:`LstmEncoder` and :class:`GruEncoder`, share
@@ -147,10 +144,19 @@ def make_rnn_encoder(
     input_dim: int,
     hidden_size: Sequence[int],
     device: Union[str, int, torch.device] = "cpu",
-) -> Union[LstmEncoder, GruEncoder]:
-    """Build the concrete recurrent encoder for ``rnn_type`` ('lstm' or 'gru')."""
+    xlstm_cfg: Optional[Dict] = None,
+) -> nn.Module:
+    """Build the concrete recurrent encoder for ``rnn_type`` ('lstm', 'gru' or
+    'xlstm'). ``xlstm_cfg`` is only read for 'xlstm'.
+
+    'xlstm' is supervised-only: it cannot be TorchScript-compiled (see
+    ``xlstm_rnn.py``), so it is imported lazily and never reached by the
+    scripted lstm/gru path."""
     if rnn_type == 'lstm':
         return LstmEncoder(input_dim, hidden_size, device)
     elif rnn_type == 'gru':
         return GruEncoder(input_dim, hidden_size, device)
+    elif rnn_type == 'xlstm':
+        from .xlstm_rnn import XlstmRnnEncoder
+        return XlstmRnnEncoder(input_dim, hidden_size, device, xlstm_cfg)
     raise ValueError(f"Invalid RNN type: {rnn_type}")

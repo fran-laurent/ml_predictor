@@ -37,10 +37,10 @@ This section contains the main example scripts demonstrating the core workflows 
 
 ### Local Directory Layouts and Tag Folder
 
-By default, modules that manage generic files (e.g., `MMGillyDataManager`) organize local paths as `base/<symbol>/<tag>/<date>/...` because `use_local_tag_folder=True` by default. This means:
+By default, modules that manage generic files (e.g., `AlphaDataManager`) organize local paths as `base/<symbol>/<tag>/<date>/...` because `use_local_tag_folder=True` by default. This means:
 
-- When uploading via `MMGillyDataManager.upload_files(...)`, your `local_path` should point to the parent directory that contains the `<symbol>` folder. The manager will then resolve to `<symbol>/<tag>/<date>/...` before reading files. Example: `local_path=/parent/dir/containing/` and files placed under `/parent/dir/containing/ABC/v1/2025-07-24/`.
-- When downloading via `MMGillyDataManager.download_files(...)`, set `local_path` to the base directory under which you want files created; the manager will write to `<local_path>/<symbol>/<tag>/<date>/...`.
+- When uploading via `AlphaDataManager.upload_files(...)`, your `local_path` should point to the parent directory that contains the `<symbol>` folder. The manager will then resolve to `<symbol>/<tag>/<date>/...` before reading files. Example: `local_path=/parent/dir/containing/` and files placed under `/parent/dir/containing/ABC/v1/2025-07-24/`.
+- When downloading via `AlphaDataManager.download_files(...)`, set `local_path` to the base directory under which you want files created; the manager will write to `<local_path>/<symbol>/<tag>/<date>/...`.
 - For legacy local layout without a tag folder (i.e., `<symbol>/<date>/...`), initialize the manager with `use_local_tag_folder=False`.
 
 The alpha uploader/downloader examples (`AlphaUploader`, `AlphaDownloader`) already incorporate the tag segment in their example destination paths and are not affected by `use_local_tag_folder`.
@@ -402,15 +402,15 @@ The script will print log messages to the console, including:
 
 **Note:** This example focuses on demonstrating the loading of a custom configuration file. It does not perform actual S3 operations to avoid dependencies on specific AWS credentials or environment setups. The S3 adapter initialization part that would require credentials has been commented out for this reason.
 
-## MMGillyDataManager Examples
+## AlphaDataManager Examples
 
-This section contains examples for the MMGillyDataManager module. Future examples will be added here as needed.
+This section contains examples for the AlphaDataManager module. Future examples will be added here as needed.
 
 ### Upload Example
 
-#### Script: `mmgilly_data_manager/example_upload/upload_example.py`
+#### Script: `alpha_data_manager/example_upload/upload_example.py`
 
-This script demonstrates how to use the MMGillyDataManager for generic file uploads to S3, supporting any file type (default `.feather`).
+This script demonstrates how to use the AlphaDataManager for generic file uploads to S3, supporting any file type (default `.feather`).
 
 #### Purpose
 
@@ -419,8 +419,8 @@ To upload all files of a specified type (default `.feather`) from a local direct
 #### Prerequisites
 
 *   All general prerequisites listed above.
-*   Sample data for this example is located in `sample_data_for_examples/mmgilly_data_manager/example_upload/`.
-*   Configuration file `sample_data_for_examples/mmgilly_data_manager/example_upload/example_config.yaml` must be updated with your S3 details.
+*   Sample data for this example is located in `sample_data_for_examples/alpha_data_manager/example_upload/`.
+*   Configuration file `sample_data_for_examples/alpha_data_manager/example_upload/example_config.yaml` must be updated with your S3 details.
 
 #### How to Run
 
@@ -428,14 +428,14 @@ To upload all files of a specified type (default `.feather`) from a local direct
 2.  Place the files to upload in the expected local directory structure, then run:
 
 ```bash
-python3 examples/mmgilly_data_manager/example_upload/upload_example.py
+python3 examples/alpha_data_manager/example_upload/upload_example.py
 ```
 
 #### Script Breakdown
 
 1.  **Initialization**:
     *   Loads application settings using `load_app_config()`.
-    *   Initializes an `S3StorageAdapter` and an `MMGillyDataManager` with these settings.
+    *   Initializes an `S3StorageAdapter` and an `AlphaDataManager` with these settings.
 
 2.  **Parameters for Upload**:
     *   `symbol`: The trading symbol (e.g., "ABC").
@@ -465,9 +465,9 @@ python3 examples/mmgilly_data_manager/example_upload/upload_example.py
 
 ### Download Example
 
-#### Script: `mmgilly_data_manager/example_download/download_example.py`
+#### Script: `alpha_data_manager/example_download/download_example.py`
 
-This script demonstrates how to use the MMGillyDataManager for generic file downloads from S3, supporting any file type (default `.feather`).
+This script demonstrates how to use the AlphaDataManager for generic file downloads from S3, supporting any file type (default `.feather`).
 
 #### Purpose
 
@@ -476,8 +476,8 @@ To download all files of a specified type from S3 to a local directory, recreati
 #### Prerequisites
 
 *   All general prerequisites listed above.
-*   Sample data for this example is located in `sample_data_for_examples/mmgilly_data_manager/example_download/`.
-*   Configuration file `sample_data_for_examples/mmgilly_data_manager/example_download/example_config.yaml` must be updated with your S3 details.
+*   Sample data for this example is located in `sample_data_for_examples/alpha_data_manager/example_download/`.
+*   Configuration file `sample_data_for_examples/alpha_data_manager/example_download/example_config.yaml` must be updated with your S3 details.
 
 #### How to Run
 
@@ -485,14 +485,14 @@ To download all files of a specified type from S3 to a local directory, recreati
 2.  Ensure the S3 bucket contains files in the expected structure, then run:
 
 ```bash
-python3 examples/mmgilly_data_manager/example_download/download_example.py
+python3 examples/alpha_data_manager/example_download/download_example.py
 ```
 
 #### Script Breakdown
 
 1.  **Initialization**:
     *   Loads application settings using `load_app_config()`.
-    *   Initializes an `S3StorageAdapter` and an `MMGillyDataManager` with these settings.
+    *   Initializes an `S3StorageAdapter` and an `AlphaDataManager` with these settings.
 
 2.  **Parameters for Download**:
     *   `symbol`: The trading symbol (e.g., "ABC").
@@ -601,9 +601,9 @@ python3 examples/05_search_list_operations.py
 # python3 examples/06_error_handling_example.py
 ```
 
-### MMGillyDataManager Examples
+### AlphaDataManager Examples
 
-These scripts demonstrate generic file upload and download using MMGillyDataManager:
+These scripts demonstrate generic file upload and download using AlphaDataManager:
 
 - **example_upload/upload_example.py** – Upload all files of a specified type (default `.feather`) from a local directory to S3, supporting compression.
 - **example_download/download_example.py** – Download all files of a specified type from S3 to a local directory, supporting decompression.
@@ -611,8 +611,8 @@ These scripts demonstrate generic file upload and download using MMGillyDataMana
 Run from the project root:
 
 ```bash
-python3 examples/mmgilly_data_manager/example_upload/upload_example.py
-python3 examples/mmgilly_data_manager/example_download/download_example.py
+python3 examples/alpha_data_manager/example_upload/upload_example.py
+python3 examples/alpha_data_manager/example_download/download_example.py
 ```
 
 ### S3ConfigManager Examples

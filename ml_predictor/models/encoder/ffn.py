@@ -1,6 +1,3 @@
-# Vendored from MMGilly @ 08265bff+M1/M2 — ml/encoder/ffn.py
-# Only local edit: imports rewritten to package-relative (from .x import y).
-# Re-sync: diff against that path in MMGilly, ignoring the import lines.
 """Feed-forward (MLP) encoder.
 
 A stack of Linear + Norm + Activation + Dropout blocks, optionally preceded by

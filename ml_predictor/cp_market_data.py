@@ -24,7 +24,7 @@ def cp_market_data(
 
         shutil.copytree(src_folder, tgt_folder)
         # copy selected_dates.yaml
-        shutil.copy(Path.home()/"MMGilly/e2erunner/manifest/core_config/selected_dates.yaml", tgt_folder)
+        shutil.copy(Path(os.environ["PIPELINE_ROOT"])/"e2erunner/manifest/core_config/selected_dates.yaml", tgt_folder)
 
     # write the subsample period and ms step size to a file
     with open("config/data/default.yaml", "r") as data_config:
@@ -44,17 +44,17 @@ def cp_market_data(
     print(f"Updated config/data/default.yaml with reduce_every_x_ms {reduce_every_x_ms} and subsampler type {subsampler_cfg['type']}")
 
     # write date split to config
-    with open(Path("market_data")/symbol/tag/"selected_dates.yaml", "r") as rl_selected_dates_file:
-        rl_date_split = yaml.safe_load(rl_selected_dates_file)
+    with open(Path("market_data")/symbol/tag/"selected_dates.yaml", "r") as selected_dates_file:
+        date_split = yaml.safe_load(selected_dates_file)
 
     data_split = {}
-    data_split["train"] = rl_date_split["training_dates"]
-    data_split["validation"] = rl_date_split["validation_dates"]
-    data_split["test"] = rl_date_split["testing_dates"]
+    data_split["train"] = date_split["training_dates"]
+    data_split["validation"] = date_split["validation_dates"]
+    data_split["test"] = date_split["testing_dates"]
 
     yaml.dump(data_split, open("config/data/data_split/default.yaml", "w"))
 
-    print(f"Updated config/data/data_split/default.yaml with train dates {rl_date_split['training_dates']}, validation dates {rl_date_split['validation_dates']}, and test dates {rl_date_split['testing_dates']}")
+    print(f"Updated config/data/data_split/default.yaml with train dates {date_split['training_dates']}, validation dates {date_split['validation_dates']}, and test dates {date_split['testing_dates']}")
 
     # write the symbols to config
     with open("config/data/default.yaml", "r") as symbols_config:

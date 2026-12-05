@@ -15,7 +15,7 @@ AlphaStorageManager is a Python library designed to efficiently manage the stora
     - zstd compression tuning (level, threads) via config or per-call.
     - Streaming compression/decompression for upload and download (upload pipelining and streaming-from-body download), with method/config precedence.
   - **YAML configuration:** All of the above are configurable in YAML; method arguments always take precedence.
-  - **Docs:** See `docs/CONFIGURATION.md` and `docs/mmgilly_data_manager/mmgilly_data_manager_usage.md` for configuration examples and advanced usage.
+  - **Docs:** See `docs/CONFIGURATION.md` and `docs/alpha_data_manager/alpha_data_manager_usage.md` for configuration examples and advanced usage.
 
 - **S3 Focused Storage**: Primarily focused on AWS S3, with a design allowing for future extensibility to other storage backends.
 - **Multi-Alpha Flavor Support**: Upload and download multiple representations (flavors) of alpha data (e.g., raw, processed) for a given symbol, tag, and date.
@@ -26,15 +26,15 @@ AlphaStorageManager is a Python library designed to efficiently manage the stora
 - **Robust Column Order Handling**: For ROOT_PARENT and RAW_ROOT_PARENT flavors, if a config JSON is provided, column order will follow the config's 'alpha_parameters' list for the symbol. If the config or list is missing/incomplete, the default column order is used silently (no error/warning). This fallback is intentional and ensures robust operation.
 - **CSV to Feather Utility**: Includes a utility function (`process_csv_folder_to_feather`) to convert a folder of CSV files (each with a 'Timestamp' column in nanoseconds since epoch and value columns) into a single, merged Feather file for a specific alpha flavor.
 - **Structured Storage**: Organized storage hierarchy on S3 based on an optional prefix, symbol, tag, and date.
-- **MMGillyDataManager**: Generic upload/download of any file type (default `.feather`) to S3 using a standardized key structure. Supports compression and decompression, and is fully decoupled from flavor logic. See below for details.
-- **Example Scripts**: Provides example scripts for common operations (see `examples/` directory, including new MMGillyDataManager examples).
+- **AlphaDataManager**: Generic upload/download of any file type (default `.feather`) to S3 using a standardized key structure. Supports compression and decompression, and is fully decoupled from flavor logic. See below for details.
+- **Example Scripts**: Provides example scripts for common operations (see `examples/` directory, including new AlphaDataManager examples).
 - **Comprehensive Logging**: Detailed logging and error handling mechanisms.
 - **Pydantic Validation**: Configuration and data models are validated using Pydantic.
 - **S3ConfigManager**: High-level interface for S3 config validation, YAML/JSON upload/download, and manifest comparison. Both YAML and JSON config files are fully supported for upload, download, and comparison. The unified compare API requires a `tag` argument and supports both local layouts via the `use_local_tag_folder` flag (default True). See [S3ConfigManager Usage Guide](docs/s3_config_manager_usage.md) for examples and details.
 
-## MMGillyDataManager (v1.0.1+)
+## AlphaDataManager (v1.0.1+)
 
-`MMGillyDataManager` enables upload, download, listing, and deletion of any file type (default `.feather`) to S3, compressing files with `.zst` and using a standardized S3 key structure:
+`AlphaDataManager` enables upload, download, listing, and deletion of any file type (default `.feather`) to S3, compressing files with `.zst` and using a standardized S3 key structure:
 
 ```
 <optional_prefix>/<symbol>/<tag>/<date>/<extra_subfolders>/<filename>.<ext>[.zst]
@@ -54,17 +54,17 @@ AlphaStorageManager is a Python library designed to efficiently manage the stora
 - See test suite for comprehensive edge case coverage (e.g., base name collisions, compression variants, special characters).
 
 Note on local layout:
-- By default, MMGillyDataManager organizes local paths as `base/symbol/tag/date/...` (use_local_tag_folder=True). For legacy local layout without a tag folder (`base/symbol/date/...`), initialize `MMGillyDataManager(..., use_local_tag_folder=False)`.
+- By default, AlphaDataManager organizes local paths as `base/symbol/tag/date/...` (use_local_tag_folder=True). For legacy local layout without a tag folder (`base/symbol/date/...`), initialize `AlphaDataManager(..., use_local_tag_folder=False)`.
 
 **Basic Usage:**
 ```python
-from alpha_storage_manager.mmgilly_data_manager import MMGillyDataManager
+from alpha_storage_manager.alpha_data_manager import AlphaDataManager
 from alpha_storage_manager.adapters.s3_adapter import S3StorageAdapter
 from alpha_storage_manager.core.config import AppSettings
 
 config = AppSettings.load_from_file('config.yaml')
 s3_adapter = S3StorageAdapter(config)
-manager = MMGillyDataManager(s3_adapter, config)
+manager = AlphaDataManager(s3_adapter, config)
 
 # Upload all .feather files in a directory
 manager.upload_files(symbol='AAPL', tag='v1', date='2025-07-24', local_path='path/to/files', file_extension='.feather')
@@ -104,7 +104,7 @@ manager.download_files(
 - The `file_names` parameter expects a list of base names (excluding extension and `.zst`).
 - Special characters, spaces, dashes, underscores, and leading dots are supported and tested.
 
-See [`docs/mmgilly_data_manager/mmgilly_data_manager_usage.md`](docs/mmgilly_data_manager/mmgilly_data_manager_usage.md) for advanced usage and more examples.
+See [`docs/alpha_data_manager/alpha_data_manager_usage.md`](docs/alpha_data_manager/alpha_data_manager_usage.md) for advanced usage and more examples.
 
 ## Project Structure
 
@@ -209,7 +209,7 @@ logging:
 
 - Both thresholds must be satisfied for bundling to occur (AND semantics). If either is omitted, only the other is checked. If both are omitted, default behavior applies (bundle all small files). If thresholds fail, upload falls back to per-file uploads with Phase 1 pre-list optimization.
 - Per-call method arguments always override config values.
-- See `docs/CONFIGURATION.md` and `docs/mmgilly_data_manager/mmgilly_data_manager_usage.md` for more advanced configuration options and usage.
+- See `docs/CONFIGURATION.md` and `docs/alpha_data_manager/alpha_data_manager_usage.md` for more advanced configuration options and usage.
 
 2.  **Load Configuration in Your Application**: Use the `load_app_config` function from `alpha_storage_manager.core.config`, providing the full path to your YAML file.
 

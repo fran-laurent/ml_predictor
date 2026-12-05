@@ -1,0 +1,25 @@
+s3_adapter:
+  bucket_name: "deepr-cheetah" # Required. Name of the S3 bucket where alpha data is stored.
+  s3_path_prefix: "MMGillyData/"
+  
+downloader: {}
+
+uploader: {}
+
+logging:
+  level: "WARNING" # Optional. Default logging level for the application. Valid levels: CRITICAL, ERROR, WARNING, INFO, DEBUG. Defaults to "INFO".
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s" # Optional. The format string for log messages, as defined by Python's logging module. The default logging format string is `%(asctime)s - %(name)s - %(levelname)s - %(message)s`.
+
+
+#   The YAML is validated against the library's AppSettings model (config.py:176):
+# uploader: Optional[UploaderSettings] = None
+# downloader: DownloaderSettings      # required, no default
+
+
+
+# Section	Field	Default if unset	Effect
+# uploader	compression_level	library default	zstd compression level
+# uploader	compression_threads	library default	0 = one thread, -1 = all cores, N = N threads
+# uploader	streaming_multipart_enabled	off	stream compressed data straight to S3
+# uploader	archive_small_files, archive_threshold_count, archive_threshold_total_mb	off	bundle many small files into one .tar.zst
+# downloader	streaming_archive_enabled	off	unpack archives directly from the S3 stream

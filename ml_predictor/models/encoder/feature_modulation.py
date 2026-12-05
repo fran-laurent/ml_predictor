@@ -1,6 +1,3 @@
-# Vendored from MMGilly @ 08265bff+M1/M2 — ml/encoder/feature_modulation.py
-# Only local edit: imports rewritten to package-relative (from .x import y).
-# Re-sync: diff against that path in MMGilly, ignoring the import lines.
 """FiLM (Feature-wise Linear Modulation) conditioned on the regime branch.
 
 A small generator maps the regime-branch signal to per-feature ``(gamma, beta)``

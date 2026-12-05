@@ -34,8 +34,7 @@ class SingleHead(BaseHead):
 
         self._head_nn = nn.Sequential(
             nn.Linear(input_dim, input_dim // 2),
-            nn.SiLU(),
-            nn.Dropout(0.1),
+            nn.ReLU(),
             nn.Linear(input_dim // 2, out_features),
         )
 
